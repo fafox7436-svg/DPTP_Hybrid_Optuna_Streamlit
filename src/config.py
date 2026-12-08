@@ -84,7 +84,7 @@ def culture_day_rows(years: list[int]) -> list[dict[str, str]]:
     return [
         {"Ngày": f"24/11/{y}", "Loại": "Lễ", "Ghi chú": "Ngày Văn hóa Việt Nam (NQ 28/2026/QH16)"}
         for y in sorted(set(int(yr) for yr in years))
-        if int(yr) >= 2026
+        if y >= 2026
     ]
 
 
