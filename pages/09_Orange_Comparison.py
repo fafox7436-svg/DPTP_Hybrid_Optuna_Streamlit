@@ -1,6 +1,14 @@
 """Trang 9 – So sánh với kết quả Orange (tự động ghép theo tháng, xác nhận loại mô hình Orange, đối chứng phụ)."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st

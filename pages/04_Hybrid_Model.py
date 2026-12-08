@@ -1,6 +1,14 @@
 """Trang 4 – Cấu hình Hybrid LR-XGBoost & Quản lý Hệ số Ngày tương đương."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+
 import json
 
 import pandas as pd

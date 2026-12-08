@@ -1,6 +1,13 @@
 """Điểm vào chính của ứng dụng Streamlit Dự báo Điện thương phẩm Tây Ninh (Hybrid LR-XGBoost + Optuna)."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = str(Path(__file__).resolve().parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
 import streamlit as st
 
 from src.ui_helpers import init_page
@@ -33,6 +40,7 @@ with c3:
     st.page_link("pages/07_Model_Explainability.py", label="🧠 07. Giải thích mô hình (SHAP)")
     st.page_link("pages/08_Monthly_Forecasting.py", label="🚀 08. Dự báo tháng tiếp theo")
     st.page_link("pages/09_Orange_Comparison.py", label="🍊 09. So sánh với Orange")
+    st.page_link("pages/10_Guide_And_Glossary.py", label="📘 10. Giải thích thông số & File đầu vào")
 
 st.info(
     "**Trạng thái lưu trữ hiện tại:** "

@@ -70,6 +70,10 @@ def render_sidebar_status(store: PersistentStore) -> None:
         bp = st.session_state.get("best_params") or {}
         if bp:
             st.info(f"Đã có Best Parameters ({len(bp)} tham số)")
+        try:
+            st.page_link("pages/10_Guide_And_Glossary.py", label="📘 Giải thích đồ thị & File đầu vào")
+        except Exception:
+            pass
         if st.session_state.get("_authenticated"):
             if st.button("Đăng xuất", use_container_width=True):
                 st.session_state["_authenticated"] = False

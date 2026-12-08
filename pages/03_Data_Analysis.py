@@ -1,6 +1,14 @@
 """Trang 3 – Phân tích dữ liệu (EDA, Thời tiết, Ngày tương đương, ADF/KPSS/ACF/PACF, Xu hướng & Phần dư)."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+
 import numpy as np
 import plotly.express as px
 import streamlit as st

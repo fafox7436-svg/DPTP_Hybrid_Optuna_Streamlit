@@ -8,12 +8,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import importlib
 import joblib
-import numpy as np
-import optuna
-import pandas as pd
-import sklearn
-import xgboost
 
 from .config import HybridConfig
 from .hybrid_model import HybridLRXGBModel
@@ -21,15 +17,21 @@ from .storage import MODELS_DIR, PersistentStore
 
 
 def collect_library_versions() -> dict[str, str]:
-    return {
-        "python": platform.python_version(),
-        "pandas": pd.__version__,
-        "numpy": np.__version__,
-        "scikit-learn": sklearn.__version__,
-        "xgboost": xgboost.__version__,
-        "optuna": optuna.__version__,
-        "joblib": joblib.__version__,
-    }
+    versions = {"python": platform.python_version()}
+    for label, mod_name in [
+        ("pandas", "pandas"),
+        ("numpy", "numpy"),
+        ("scikit-learn", "sklearn"),
+        ("xgboost", "xgboost"),
+        ("optuna", "optuna"),
+        ("joblib", "joblib"),
+    ]:
+        try:
+            m = importlib.import_module(mod_name)
+            versions[label] = str(getattr(m, "__version__", "installed"))
+        except Exception:
+            versions[label] = "unavailable"
+    return versions
 
 
 def save_trained_bundle(

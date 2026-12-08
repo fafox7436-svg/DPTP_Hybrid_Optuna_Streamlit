@@ -1,6 +1,14 @@
 """Trang 7 – Giải thích mô hình (XGBoost Feature Importance, SHAP Summary/Bar/Dependence, phân tích tháng sai lệch lớn)."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+_ROOT = str(Path(__file__).resolve().parent.parent)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+
 import streamlit as st
 
 from src.backtesting import prepare_indexed_history
