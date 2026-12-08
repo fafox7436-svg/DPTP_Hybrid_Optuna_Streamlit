@@ -15,7 +15,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.config import DEFAULT_K, DEFAULT_XGB_PARAMS, FEATURE_GROUP_LABELS, HybridConfig, culture_day_rows
+from src.config import DEFAULT_K, DEFAULT_XGB_PARAMS, FEATURE_GROUP_LABELS, HybridConfig, default_exact_holiday_rows
 from src.daily_k import (
     build_daily_frame,
     common_meter_ids,
@@ -256,7 +256,7 @@ with tab_daily_k:
             deliv_sel = common_meter_ids(channels, "giao") if only_common_meters else None
 
             years_seen = sorted({int(key[0]) for key in channels.keys()} | {target_y_k})
-            hol_notes_df = pd.DataFrame(culture_day_rows(years_seen))
+            hol_notes_df = pd.DataFrame(default_exact_holiday_rows(years_seen))
 
             daily_df = build_daily_frame(
                 channels=channels,
@@ -268,7 +268,7 @@ with tab_daily_k:
                 selected_out=deliv_sel if deliv_sel else None,
             )
             detail_days, overall_k = estimate_k(daily_df)
-            target_cal = build_month_calendar(target_y_k, target_m_k, k_dict=st.session_state["k_dict"])
+            target_cal = build_month_calendar(target_y_k, target_m_k, holiday_dates=hol_notes_df, k_dict=st.session_state["k_dict"])
             rec_df = recommend_target_k(
                 detail=detail_days,
                 target_calendar=target_cal,

@@ -80,6 +80,44 @@ DEFAULT_HOLIDAYS: list[dict[str, int]] = [
 ]
 
 # Điều 2 Nghị quyết 28/2026/QH16, có hiệu lực từ 01/07/2026
+
+# Danh sách ngày lễ & Tết Âm lịch cụ thể (2023–2027) phục vụ đối chiếu điện ngày tính hệ số k_Tet và k_Le
+def default_exact_holiday_rows(years: list[int]) -> list[dict[str, str]]:
+    """Trả về danh sách ngày nghỉ Tết Âm lịch và Lễ chính thức của Việt Nam theo từng năm."""
+    tet_ranges = {
+        2023: ("2023-01-20", "2023-01-26"),
+        2024: ("2024-02-08", "2024-02-14"),
+        2025: ("2025-01-25", "2025-02-02"),
+        2026: ("2026-02-14", "2026-02-22"),
+        2027: ("2027-02-05", "2027-02-11"),
+    }
+    hung_kings = {
+        2023: "2023-04-29",
+        2024: "2024-04-18",
+        2025: "2025-04-07",
+        2026: "2026-04-26",
+        2027: "2027-04-16",
+    }
+    import pandas as _pd
+
+    rows: list[dict[str, str]] = []
+    for y in sorted(set(int(yr) for yr in years)):
+        rows.append({"Ngày": f"01/01/{y}", "Loại": "Lễ", "Ghi chú": "Tết Dương lịch"})
+        rows.append({"Ngày": f"30/04/{y}", "Loại": "Lễ", "Ghi chú": "Giải phóng miền Nam"})
+        rows.append({"Ngày": f"01/05/{y}", "Loại": "Lễ", "Ghi chú": "Quốc tế Lao động"})
+        rows.append({"Ngày": f"02/09/{y}", "Loại": "Lễ", "Ghi chú": "Quốc khánh"})
+        rows.append({"Ngày": f"03/09/{y}", "Loại": "Lễ", "Ghi chú": "Nghỉ Quốc khánh"})
+        if y in hung_kings:
+            d = _pd.Timestamp(hung_kings[y])
+            rows.append({"Ngày": d.strftime("%d/%m/%Y"), "Loại": "Lễ", "Ghi chú": "Giỗ Tổ Hùng Vương"})
+        if y in tet_ranges:
+            start_s, end_s = tet_ranges[y]
+            for idx, d in enumerate(_pd.date_range(start_s, end_s, freq="D"), 1):
+                rows.append({"Ngày": d.strftime("%d/%m/%Y"), "Loại": "Tết", "Ghi chú": f"Tết Âm lịch ngày {idx}"})
+        if y >= 2026:
+            rows.append({"Ngày": f"24/11/{y}", "Loại": "Lễ", "Ghi chú": "Ngày Văn hóa Việt Nam (NQ 28/2026/QH16)"})
+    return rows
+
 def culture_day_rows(years: list[int]) -> list[dict[str, str]]:
     return [
         {"Ngày": f"24/11/{y}", "Loại": "Lễ", "Ghi chú": "Ngày Văn hóa Việt Nam (NQ 28/2026/QH16)"}

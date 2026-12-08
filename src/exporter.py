@@ -1,20 +1,29 @@
-"""Xuất báo cáo Excel chuẩn 11 sheet (font Arial tiếng Việt) và báo cáo Word (.docx, font Times New Roman) để đưa vào AI phân tích sâu."""
+"""Xuất báo cáo Excel chuẩn 11 sheet (font Arial tiếng Việt) và báo cáo Word (.docx, font Times New Roman)
+có NHÚNG TRỰC TIẾP các biểu đồ độ phân giải cao (PNG) để đọc và đưa vào AI phân tích sâu.
+"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from io import BytesIO
 from typing import Any, Mapping
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
-from docx.shared import Cm, Pt, RGBColor
+from docx.shared import Cm, Inches, Pt, RGBColor
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .ui_helpers import prettify_df, pretty_label
+
+plt.rcParams["font.family"] = "DejaVu Sans"
+plt.rcParams["axes.unicode_minus"] = False
 
 
 def _to_df(data: pd.DataFrame | Mapping[str, Any] | None) -> pd.DataFrame:
@@ -106,6 +115,126 @@ def export_single_table_excel(df: pd.DataFrame, sheet_name: str = "Data") -> byt
     return output.getvalue()
 
 
+# =============================================================================
+# TẠO BIỂU ĐỒ PNG ĐỘ PHÂN GIẢI CAO (MATPLOTLIB) ĐỂ NHÚNG VÀO BÁO CÁO WORD
+# =============================================================================
+def _fig_to_png_bytes(fig: plt.Figure) -> BytesIO:
+    buf = BytesIO()
+    fig.savefig(buf, format="png", dpi=180, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+    buf.seek(0)
+    return buf
+
+
+def _chart_optuna_png(optuna_trials: pd.DataFrame) -> BytesIO | None:
+    if optuna_trials is None or optuna_trials.empty or "WAPE (%)" not in optuna_trials.columns:
+        return None
+    fig, ax = plt.subplots(figsize=(7.2, 3.2))
+    x = optuna_trials["Trial"] if "Trial" in optuna_trials.columns else np.arange(len(optuna_trials))
+    y = optuna_trials["WAPE (%)"].astype(float)
+    best_y = y.cummin()
+    ax.scatter(x, y, s=16, alpha=0.65, color="#4C78A8", label="WAPE từng lần thử (%)")
+    ax.plot(x, best_y, color="#D62728", linewidth=2.2, label="WAPE tốt nhất tích lũy (%)")
+    ax.set_title("Lịch sử hội tụ sai số WAPE qua các lần thử Optuna", fontsize=11, fontweight="bold")
+    ax.set_xlabel("Lần thử (Trial)", fontsize=9.5)
+    ax.set_ylabel("WAPE (%)", fontsize=9.5)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend(fontsize=8.5)
+    return _fig_to_png_bytes(fig)
+
+
+def _chart_actual_pred_png(walk_forward: pd.DataFrame) -> BytesIO | None:
+    if walk_forward is None or walk_forward.empty or "Dự báo (kWh)" not in walk_forward.columns:
+        return None
+    fig, ax = plt.subplots(figsize=(7.2, 3.4))
+    labels = walk_forward["Kỳ dự báo"].astype(str).tolist()
+    x = np.arange(len(labels))
+    ax.plot(x, walk_forward["Thực tế (kWh)"].astype(float) / 1e6, marker="o", linewidth=2.2, color="#1B365D", label="Thực tế chốt (triệu kWh)")
+    ax.plot(x, walk_forward["Dự báo (kWh)"].astype(float) / 1e6, marker="D", markersize=4.5, linewidth=2.0, color="#008080", label="Dự báo mô hình lai (triệu kWh)")
+    ax.set_title("So sánh sản lượng Thực tế và Dự báo theo tháng", fontsize=11, fontweight="bold")
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+    ax.set_ylabel("Triệu kWh", fontsize=9.5)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend(fontsize=8.5)
+    return _fig_to_png_bytes(fig)
+
+
+def _chart_monthly_error_png(walk_forward: pd.DataFrame) -> BytesIO | None:
+    if walk_forward is None or walk_forward.empty or "Sai số (%)" not in walk_forward.columns:
+        return None
+    fig, ax = plt.subplots(figsize=(7.2, 3.2))
+    labels = walk_forward["Kỳ dự báo"].astype(str).tolist()
+    vals = walk_forward["Sai số (%)"].astype(float).to_numpy()
+    colors = ["#D62728" if v > 0 else "#1F77B4" for v in vals]
+    x = np.arange(len(labels))
+    ax.bar(x, vals, color=colors, alpha=0.88)
+    ax.axhline(0, color="#222222", linewidth=1.0)
+    ax.set_title("Sai số phần trăm theo từng tháng (Đỏ: dự báo cao, Xanh: dự báo thấp)", fontsize=10.5, fontweight="bold")
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+    ax.set_ylabel("Sai số (%)", fontsize=9.5)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.35)
+    return _fig_to_png_bytes(fig)
+
+
+def _chart_ablation_png(ablation_results: pd.DataFrame) -> BytesIO | None:
+    if ablation_results is None or ablation_results.empty or "WAPE (%)" not in ablation_results.columns:
+        return None
+    df_s = ablation_results.sort_values("WAPE (%)", ascending=False)
+    fig, ax = plt.subplots(figsize=(7.2, 3.4))
+    y_pos = np.arange(len(df_s))
+    vals = df_s["WAPE (%)"].astype(float).to_numpy()
+    ax.barh(y_pos, vals, color="#1B365D", alpha=0.88)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(df_s["Cấu hình thử nghiệm"].astype(str).tolist(), fontsize=8)
+    for i, v in enumerate(vals):
+        ax.text(v + 0.1, i, f"{v:.3f}%", va="center", fontsize=8)
+    ax.set_title("So sánh sai số WAPE (%) khi bật/tắt từng thành phần (Ablation Study)", fontsize=10.5, fontweight="bold")
+    ax.set_xlabel("WAPE (%)", fontsize=9.5)
+    ax.grid(True, axis="x", linestyle="--", alpha=0.35)
+    return _fig_to_png_bytes(fig)
+
+
+def _chart_shap_png(shap_results: pd.DataFrame) -> BytesIO | None:
+    if shap_results is None or shap_results.empty or "SHAP |mean|" not in shap_results.columns:
+        return None
+    df_s = shap_results.sort_values("SHAP |mean|", ascending=True).tail(12)
+    fig, ax = plt.subplots(figsize=(7.2, 3.2))
+    y_pos = np.arange(len(df_s))
+    labels = [pretty_label(c) for c in df_s["Đặc trưng"]]
+    ax.barh(y_pos, df_s["SHAP |mean|"].astype(float).to_numpy(), color="#008080", alpha=0.88)
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(labels, fontsize=8.5)
+    ax.set_title("Xếp hạng mức đóng góp trung bình của các biến đầu vào (SHAP)", fontsize=10.5, fontweight="bold")
+    ax.set_xlabel("Mean(|SHAP|)", fontsize=9.5)
+    ax.grid(True, axis="x", linestyle="--", alpha=0.35)
+    return _fig_to_png_bytes(fig)
+
+
+
+def _chart_shap_beeswarm_png(shap_values: np.ndarray | None, x_eval: pd.DataFrame | None) -> BytesIO | None:
+    if shap_values is None or x_eval is None or x_eval.empty:
+        return None
+    fig, ax = plt.subplots(figsize=(7.2, 3.6))
+    cols = list(x_eval.columns)
+    order = np.argsort(np.mean(np.abs(shap_values), axis=0))
+    for y_pos, idx in enumerate(order):
+        col = cols[idx]
+        vals = x_eval[col].to_numpy(dtype=float)
+        sv = shap_values[:, idx]
+        vmin, vmax = np.nanmin(vals), np.nanmax(vals)
+        norm = (vals - vmin) / (vmax - vmin) if vmax > vmin else np.full_like(vals, 0.5)
+        jitter = np.linspace(-0.18, 0.18, len(sv))
+        sc = ax.scatter(sv, np.full_like(sv, y_pos, dtype=float) + jitter, c=norm, cmap="coolwarm", s=22, alpha=0.85)
+    ax.axvline(0, color="#333333", linestyle="--", linewidth=1.0)
+    ax.set_yticks(range(len(order)))
+    ax.set_yticklabels([pretty_label(cols[i]) for i in order], fontsize=8.5)
+    ax.set_xlabel("Giá trị SHAP (đẩy dự báo phần dư tăng > 0 / giảm < 0)", fontsize=9)
+    ax.set_title("Phân bố đóng góp SHAP (Đỏ: giá trị biến cao, Xanh: giá trị biến thấp)", fontsize=10, fontweight="bold")
+    ax.grid(True, axis="x", linestyle="--", alpha=0.3)
+    return _fig_to_png_bytes(fig)
+
 def _set_doc_font(doc: Document, font_name: str = "Times New Roman", size_pt: int = 12) -> None:
     normal = doc.styles["Normal"]
     normal.font.name = font_name
@@ -119,7 +248,7 @@ def _set_doc_font(doc: Document, font_name: str = "Times New Roman", size_pt: in
         rfonts.set(qn(attr), font_name)
 
 
-def _add_word_table(doc: Document, df: pd.DataFrame, max_rows: int = 40) -> None:
+def _add_word_table(doc: Document, df: pd.DataFrame, max_rows: int = 40, font_size_pt: int = 9) -> None:
     if df is None or df.empty:
         p = doc.add_paragraph("Chưa có dữ liệu ở mục này.")
         p.runs[0].italic = True
@@ -138,7 +267,7 @@ def _add_word_table(doc: Document, df: pd.DataFrame, max_rows: int = 40) -> None
             for r in p.runs:
                 r.bold = True
                 r.font.name = "Times New Roman"
-                r.font.size = Pt(10)
+                r.font.size = Pt(font_size_pt)
                 r.font.color.rgb = RGBColor(255, 255, 255)
 
     for _, row in clean.iterrows():
@@ -156,7 +285,16 @@ def _add_word_table(doc: Document, df: pd.DataFrame, max_rows: int = 40) -> None
             for p in row_cells[j].paragraphs:
                 for r in p.runs:
                     r.font.name = "Times New Roman"
-                    r.font.size = Pt(10)
+                    r.font.size = Pt(font_size_pt)
+
+
+def _add_picture_if_ready(doc: Document, png_buf: BytesIO | None, caption: str) -> None:
+    if png_buf is None:
+        return
+    doc.add_picture(png_buf, width=Inches(6.2))
+    p = doc.add_paragraph(caption)
+    p.runs[0].italic = True
+    p.runs[0].font.size = Pt(10)
 
 
 def export_full_word_report(
@@ -170,17 +308,17 @@ def export_full_word_report(
     best_params: Mapping[str, Any] | None = None,
     ablation_results: pd.DataFrame | None = None,
     shap_results: pd.DataFrame | None = None,
+    shap_values: np.ndarray | None = None,
+    shap_x_eval: pd.DataFrame | None = None,
     forecast_table: pd.DataFrame | None = None,
 ) -> bytes:
-    """Xuất toàn bộ kết quả đánh giá, cấu hình, Optuna, Ablation, SHAP và dự báo thành 1 file Word (.docx)
-    chuẩn font Times New Roman tiếng Việt để đưa trực tiếp cho AI phân tích sâu hoặc lập báo cáo lãnh đạo.
-    """
+    """Xuất báo cáo Word (.docx) hoàn chỉnh kèm ĐẦY ĐỦ BẢNG VÀ 5 ĐỒ THỊ PNG ĐỘ PHÂN GIẢI CAO."""
     doc = Document()
     for section in doc.sections:
-        section.top_margin = Cm(2.0)
-        section.bottom_margin = Cm(2.0)
-        section.left_margin = Cm(2.2)
-        section.right_margin = Cm(2.0)
+        section.top_margin = Cm(1.8)
+        section.bottom_margin = Cm(1.8)
+        section.left_margin = Cm(2.0)
+        section.right_margin = Cm(1.8)
 
     _set_doc_font(doc, font_name="Times New Roman", size_pt=12)
 
@@ -213,7 +351,7 @@ def export_full_word_report(
                 {"Chỉ tiêu": "Độ lệch chuẩn", "Giá trị": f"{y.std():,.0f} kWh"},
             ]
         )
-        _add_word_table(doc, summary_df)
+        _add_word_table(doc, summary_df, font_size_pt=10)
     else:
         doc.add_paragraph("Chưa có dữ liệu đầu vào.")
 
@@ -227,51 +365,58 @@ def export_full_word_report(
             {"Thành phần": "Chế độ thời tiết chống rò rỉ", "Thiết lập": "Trung bình cùng tháng lịch sử (nghiêm ngặt)" if hybrid_config.get("weather_mode") == "strict_historical_avg" else "Giả lập từ file Excel"},
             {"Thành phần": "Đưa biến Lượng mưa", "Thiết lập": "Có" if hybrid_config.get("include_rain") else "Không"},
         ]
-        _add_word_table(doc, pd.DataFrame(cfg_rows))
+        _add_word_table(doc, pd.DataFrame(cfg_rows), font_size_pt=10)
     if k_dict:
-        doc.add_paragraph("Bảng hệ số Ngày tương đương đang áp dụng (hệ số giả định nghiệp vụ): " + ", ".join(f"{k}={v}" for k, v in k_dict.items()))
+        doc.add_paragraph("Bảng hệ số Ngày tương đương đang áp dụng: " + ", ".join(f"{k}={v}" for k, v in k_dict.items()))
 
-    # 3. Kết quả tối ưu siêu tham số Optuna
+    # 3. Kết quả tối ưu siêu tham số Optuna (+ Biểu đồ 1)
     doc.add_heading("3. Kết quả tối ưu siêu tham số (Optuna TPE)", level=1)
     if best_params:
-        _add_word_table(doc, _to_df(best_params))
+        _add_word_table(doc, _to_df(best_params), font_size_pt=10)
     if optuna_trials is not None and not optuna_trials.empty:
         top5 = optuna_trials.sort_values("WAPE (%)", ascending=True).head(5)
         doc.add_paragraph(f"Tổng số lần thử đã chạy: {len(optuna_trials)} | WAPE tốt nhất trên Tập kiểm chứng: {top5['WAPE (%)'].iloc[0]:.3f}%.")
-        _add_word_table(doc, top5)
+        compact_cols = [c for c in ["Trial", "WAPE (%)", "n_estimators", "max_depth", "learning_rate", "min_child_weight", "reg_lambda"] if c in top5.columns]
+        _add_word_table(doc, top5[compact_cols], font_size_pt=9)
+        _add_picture_if_ready(doc, _chart_optuna_png(optuna_trials), "Hình 1. Lịch sử hội tụ sai số WAPE qua các lần thử Optuna.")
 
-    # 4. Bảng chỉ số đánh giá kiểm định cuốn chiếu
+    # 4. Bảng chỉ số đánh giá kiểm định cuốn chiếu (+ Biểu đồ 2)
     doc.add_heading("4. Kết quả kiểm định cuốn chiếu theo thời gian (7 chỉ số bắt buộc)", level=1)
-    _add_word_table(doc, metrics_df)
+    _add_word_table(doc, metrics_df, font_size_pt=9)
+    _add_picture_if_ready(doc, _chart_actual_pred_png(walk_forward), "Hình 2. So sánh sản lượng điện thương phẩm Thực tế và Dự báo theo tháng.")
 
-    # 5. Chi tiết sai số từng tháng & Top 5 tháng sai lệch lớn
+    # 5. Chi tiết sai số từng tháng & Top 5 tháng sai lệch lớn (+ Biểu đồ 3)
     doc.add_heading("5. Chi tiết sai số từng tháng kiểm định", level=1)
+    _add_picture_if_ready(doc, _chart_monthly_error_png(walk_forward), "Hình 3. Sai số dự báo phần trăm theo từng tháng kiểm định.")
     if walk_forward is not None and not walk_forward.empty:
         cols_keep = [c for c in ["Kỳ dự báo", "Giai đoạn", "Thực tế (kWh)", "Dự báo (kWh)", "Sai số (%)", "APE (%)", "Ngày tương đương"] if c in walk_forward.columns]
-        _add_word_table(doc, walk_forward[cols_keep], max_rows=36)
+        _add_word_table(doc, walk_forward[cols_keep], max_rows=36, font_size_pt=9)
         if "APE (%)" in walk_forward.columns:
             doc.add_heading("5.1. 5 tháng có sai lệch dự báo lớn nhất", level=2)
             worst = walk_forward.sort_values("APE (%)", ascending=False).head(5)[cols_keep]
-            _add_word_table(doc, worst)
+            _add_word_table(doc, worst, font_size_pt=9)
 
-    # 6. Thử nghiệm bật/tắt thành phần (Ablation Study)
+    # 6. Thử nghiệm bật/tắt thành phần (Ablation Study + Biểu đồ 4)
     doc.add_heading("6. Kết quả thử nghiệm bật/tắt thành phần (Ablation Study)", level=1)
-    _add_word_table(doc, ablation_results)
+    _add_word_table(doc, ablation_results, font_size_pt=9)
+    _add_picture_if_ready(doc, _chart_ablation_png(ablation_results), "Hình 4. So sánh sai số WAPE khi bật/tắt từng thành phần mô hình.")
 
-    # 7. Giải thích đóng góp đặc trưng (SHAP)
+    # 7. Giải thích đóng góp đặc trưng (SHAP + Biểu đồ 5)
     doc.add_heading("7. Mức đóng góp của các biến đầu vào (SHAP)", level=1)
     doc.add_paragraph("Lưu ý: Giá trị SHAP phản ánh mức đóng góp của từng biến vào phần dư dự báo trong mô hình, không diễn giải thành quan hệ nhân quả trực tiếp.")
-    _add_word_table(doc, shap_results)
+    _add_word_table(doc, shap_results, font_size_pt=9)
+    _add_picture_if_ready(doc, _chart_shap_png(shap_results), "Hình 5a. Xếp hạng mức đóng góp trung bình của các biến đầu vào (SHAP Bar).")
+    _add_picture_if_ready(doc, _chart_shap_beeswarm_png(shap_values, shap_x_eval), "Hình 5b. Phân bố tác động chiều tăng/giảm theo giá trị từng biến (SHAP Summary).")
 
     # 8. Kết quả dự báo 1 tháng tiếp theo
     doc.add_heading("8. Kết quả dự báo 1 tháng tiếp theo (nếu đã thực hiện)", level=1)
-    _add_word_table(doc, forecast_table)
+    _add_word_table(doc, forecast_table, font_size_pt=9)
 
     # 9. Gợi ý câu lệnh để đưa file Word này cho AI phân tích sâu
     doc.add_heading("9. Gợi ý yêu cầu khi đưa báo cáo này cho AI phân tích sâu", level=1)
     doc.add_paragraph(
         "Bạn có thể tải trực tiếp file Word này lên Gemini/AI và đặt câu hỏi: "
-        "\"Dựa trên báo cáo kiểm định và dự báo điện thương phẩm Tây Ninh đính kèm, hãy phân tích sâu: "
+        "\"Dựa trên báo cáo kiểm định và dự báo điện thương phẩm Tây Ninh đính kèm (gồm bảng số liệu và 5 biểu đồ), hãy phân tích sâu: "
         "(1) mức độ ổn định của mô hình giữa Tập kiểm chứng và Tập kiểm tra cuối, "
         "(2) nguyên nhân sai lệch ở các tháng cao điểm/tháng Tết, "
         "(3) thành phần nào trong Ablation Study và SHAP đóng góp lớn nhất, và "

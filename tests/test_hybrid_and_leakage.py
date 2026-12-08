@@ -268,6 +268,8 @@ def test_19_daily_k_end_to_end_workbook():
 
     years_seen = sorted({int(key[0]) for key in channels.keys()} | {2026})
     assert years_seen == [2026]
+    from src.config import culture_day_rows
+    assert len(culture_day_rows([2025, 2026, 2027])) == 2
     recv_sel = common_meter_ids(channels, "nhan")
     deliv_sel = common_meter_ids(channels, "giao")
     daily_df = build_daily_frame(

@@ -138,15 +138,18 @@ if detail_df is not None and not detail_df.empty:
 
     st.subheader("7. Xuất báo cáo đầy đủ (Excel 11 Sheet & Word cho AI phân tích sâu)")
     shap_df = None
-    if st.session_state.get("trained_model") is not None:
-        try:
-            from src.feature_engineering import add_safe_lag_features
+    exp_r = None
+    try:
+        from src.feature_engineering import add_safe_lag_features
 
-            tf = add_safe_lag_features(prep, prep, snapshots=st.session_state.get("snapshots_df"))
-            exp_r = compute_explainability(st.session_state["trained_model"], tf)
-            shap_df = exp_r.shap_mean_abs_df
-        except Exception:
-            shap_df = None
+        tf = add_safe_lag_features(prep, prep, snapshots=st.session_state.get("snapshots_df"))
+        m_for_shap = st.session_state.get("trained_model")
+        if m_for_shap is None:
+            m_for_shap = HybridLRXGBModel(st.session_state["hybrid_config"]).fit(tf)
+        exp_r = compute_explainability(m_for_shap, tf)
+        shap_df = exp_r.shap_mean_abs_df
+    except Exception:
+        shap_df = None
 
     excel_bytes = export_full_excel_report(
         raw_data=st.session_state.get("raw_df"),
@@ -160,6 +163,8 @@ if detail_df is not None and not detail_df.empty:
         best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
         ablation_results=ab_df,
         shap_results=shap_df,
+        shap_values=exp_r.shap_values if (exp_r and exp_r.shap_available) else None,
+        shap_x_eval=exp_r.x_eval if (exp_r and exp_r.shap_available) else None,
     )
     word_bytes = export_full_word_report(
         cleaned_data=df,
@@ -172,6 +177,8 @@ if detail_df is not None and not detail_df.empty:
         best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
         ablation_results=ab_df,
         shap_results=shap_df,
+        shap_values=exp_r.shap_values if (exp_r and exp_r.shap_available) else None,
+        shap_x_eval=exp_r.x_eval if (exp_r and exp_r.shap_available) else None,
         forecast_table=st.session_state.get("latest_forecast_table"),
     )
     dl1, dl2 = st.columns(2)
