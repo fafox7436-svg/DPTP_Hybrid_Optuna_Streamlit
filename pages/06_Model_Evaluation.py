@@ -163,8 +163,6 @@ if detail_df is not None and not detail_df.empty:
         best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
         ablation_results=ab_df,
         shap_results=shap_df,
-        shap_values=exp_r.shap_values if (exp_r and exp_r.shap_available) else None,
-        shap_x_eval=exp_r.x_eval if (exp_r and exp_r.shap_available) else None,
     )
     word_bytes = export_full_word_report(
         cleaned_data=df,
