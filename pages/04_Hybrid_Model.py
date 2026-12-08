@@ -211,10 +211,12 @@ with tab_daily_k:
         key="daily_k_uploader",
     )
 
-    dk1, dk2, dk3 = st.columns(3)
-    as_of_date = dk1.date_input("Ngày chốt dữ liệu (chống rò rỉ)", value=dt.date.today().replace(day=13))
+    dk1, dk2, dk3, dk4 = st.columns(4)
+    as_of_date = dk1.date_input("Ngày phát hành (chỉ lấy dữ liệu trước ngày này)", value=dt.date.today().replace(day=14))
     target_y_k = int(dk2.number_input("Năm cần đề xuất hệ số k", 2023, 2035, 2026, key="dk_ty"))
     target_m_k = int(dk3.number_input("Tháng cần đề xuất hệ số k", 1, 12, 12, key="dk_tm"))
+    calc_mode_label = dk4.selectbox("Công thức điện ngày", ["Điện nhận − Điện giao (net)", "Chỉ dùng Điện nhận (nhan)"])
+    calc_mode = "net" if "net" in calc_mode_label else "nhan"
 
     only_common_meters = st.checkbox(
         "Chỉ tính trên các điểm đo chung xuất hiện ở tất cả các tháng (khuyên bật để tránh lệch ranh giới công tơ)",
@@ -234,22 +236,26 @@ with tab_daily_k:
             st.error(err)
 
         if parsed_items:
-            groups, dup_notes = group_channel_candidates(parsed_items)
-            for note in dup_notes:
-                st.info(note.get("message", str(note)))
+            groups, problems = group_channel_candidates(parsed_items)
+            for prob in problems:
+                st.warning(str(prob.get("Vấn đề", prob)) if isinstance(prob, dict) else str(prob))
 
             channels, conflicts = resolve_channel_groups(groups)
             if conflicts:
-                st.warning(f"Phát hiện {len(conflicts)} kỳ trùng có số liệu khác nhau — đang tự động chọn bản nạp sau cùng.")
+                st.warning(f"Phát hiện {len(conflicts)} kỳ trùng có số liệu khác nhau — cần kiểm tra lại file nguồn.")
+
+            if not channels:
+                st.error("Không có dữ liệu hợp lệ nào sau khi ghép các file điện ngày.")
+                st.stop()
 
             scope_df = describe_scope(channels)
             with st.expander(f"Kiểm tra phạm vi dữ liệu & điểm đo ({len(scope_df)} tháng)"):
                 st.dataframe(scope_df, use_container_width=True, hide_index=True)
 
-            recv_sel = common_meter_ids(channels, "received") if only_common_meters else None
-            deliv_sel = common_meter_ids(channels, "delivered") if only_common_meters else None
+            recv_sel = common_meter_ids(channels, "nhan") if only_common_meters else None
+            deliv_sel = common_meter_ids(channels, "giao") if only_common_meters else None
 
-            years_seen = sorted({y for (y, _) in channels.keys()} | {target_y_k})
+            years_seen = sorted({int(key[0]) for key in channels.keys()} | {target_y_k})
             hol_notes_df = pd.DataFrame(culture_day_rows(years_seen))
 
             daily_df = build_daily_frame(
@@ -257,17 +263,17 @@ with tab_daily_k:
                 as_of=as_of_date,
                 holidays=hol_notes_df,
                 outages=set(),
-                received_ids=recv_sel if recv_sel else None,
-                delivered_ids=deliv_sel if deliv_sel else None,
+                mode=calc_mode,
+                selected_in=recv_sel if recv_sel else None,
+                selected_out=deliv_sel if deliv_sel else None,
             )
             detail_days, overall_k = estimate_k(daily_df)
             target_cal = build_month_calendar(target_y_k, target_m_k, k_dict=st.session_state["k_dict"])
             rec_df = recommend_target_k(
                 detail=detail_days,
                 target_calendar=target_cal,
-                target_month=target_m_k,
-                overall=overall_k,
                 holiday_notes=hol_notes_df,
+                overall=overall_k,
             )
 
             st.subheader(f"Bảng hệ số k đề xuất cho tháng {target_m_k:02d}/{target_y_k} (dữ liệu đến {as_of_date.strftime('%d/%m/%Y')})")

@@ -231,3 +231,56 @@ def test_18_daily_k_inherited_from_v42():
     cn_k = float(overall.loc[overall["Mã"] == "CN", "k trung vị"].iloc[0])
     assert abs(t7_k - 0.94) < 1e-6
     assert abs(cn_k - 0.79) < 1e-6
+
+
+def test_19_daily_k_end_to_end_workbook():
+    import io
+    from datetime import date
+    from openpyxl import Workbook
+    from src.daily_k import (
+        build_daily_frame,
+        common_meter_ids,
+        describe_scope,
+        estimate_k,
+        group_channel_candidates,
+        read_daily_workbook,
+        recommend_target_k,
+        resolve_channel_groups,
+    )
+    from src.equivalent_days import build_month_calendar
+
+    wb = Workbook()
+    ws_in = wb.active
+    ws_in.title = "Dien nhan"
+    ws_in.append(["Mã điểm đo", "Tên điểm đo"] + list(range(1, 32)))
+    ws_in.append(["M01", "Trạm 110kV Tây Ninh"] + [30_000_000.0] * 31)
+    ws_out = wb.create_sheet("Dien giao")
+    ws_out.append(["Mã điểm đo", "Tên điểm đo"] + list(range(1, 32)))
+    ws_out.append(["G01", "Đường dây giao"] + [5_000_000.0] * 31)
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    parsed = [read_daily_workbook(buf.getvalue(), "Bao_cao_T10_2026.xlsx")]
+    groups, problems = group_channel_candidates(parsed)
+    channels, conflicts = resolve_channel_groups(groups)
+    assert not conflicts
+    assert not describe_scope(channels).empty
+
+    years_seen = sorted({int(key[0]) for key in channels.keys()} | {2026})
+    assert years_seen == [2026]
+    recv_sel = common_meter_ids(channels, "nhan")
+    deliv_sel = common_meter_ids(channels, "giao")
+    daily_df = build_daily_frame(
+        channels=channels,
+        as_of=date(2026, 10, 14),
+        holidays=pd.DataFrame(),
+        outages=set(),
+        mode="net",
+        selected_in=recv_sel,
+        selected_out=deliv_sel,
+    )
+    assert len(daily_df) == 13  # Ngày 1..13 (chống rò rỉ trước ngày 14)
+    detail_days, overall_k = estimate_k(daily_df)
+    target_cal = build_month_calendar(2026, 11)
+    rec_df = recommend_target_k(detail=detail_days, target_calendar=target_cal, holiday_notes=pd.DataFrame(), overall=overall_k)
+    assert not rec_df.empty

@@ -88,7 +88,7 @@ def get_store() -> PersistentStore:
 
 
 def inject_vietnamese_font() -> None:
-    """Nạp font chữ hỗ trợ đầy đủ dấu tiếng Việt cho toàn bộ giao diện."""
+    """Nạp font chữ hỗ trợ đầy đủ dấu tiếng Việt và cân đối kích cỡ chữ đồng đều trên toàn ứng dụng."""
     st.markdown(
         """
         <style>
@@ -96,6 +96,16 @@ def inject_vietnamese_font() -> None:
         html, body, [class*="css"], .stApp, .stMarkdown, .stDataFrame, button, input, select, textarea {
             font-family: "Be Vietnam Pro", "Segoe UI", Roboto, Arial, sans-serif !important;
         }
+        .stApp { font-size: 15px; line-height: 1.55; }
+        .stApp h1 { font-size: 1.7rem !important; font-weight: 700 !important; line-height: 1.3 !important; margin-bottom: 0.6rem !important; }
+        .stApp h2 { font-size: 1.3rem !important; font-weight: 600 !important; line-height: 1.35 !important; }
+        .stApp h3 { font-size: 1.1rem !important; font-weight: 600 !important; line-height: 1.4 !important; }
+        .stApp p, .stApp li, .stApp label { font-size: 0.95rem !important; }
+        .stApp .stCaption, .stApp small { font-size: 0.88rem !important; color: #4A5568 !important; }
+        [data-testid="stMetricValue"] { font-size: 1.45rem !important; font-weight: 700 !important; }
+        [data-testid="stMetricLabel"] { font-size: 0.9rem !important; }
+        [data-testid="stSidebar"] * { font-size: 0.92rem !important; }
+        button[data-baseweb="tab"] p { font-size: 0.95rem !important; font-weight: 500 !important; }
         </style>
         """,
         unsafe_allow_html=True,
