@@ -212,3 +212,22 @@ def test_12_13_14_15_16_persistence_export_and_security(tmp_path: Path):
     m0 = compute_metrics(np.array([0.0, 100.0, 200.0]), np.array([10.0, 110.0, 190.0]))
     assert m0["Số kỳ MAPE"] == 2
     assert np.isfinite(m0["MAPE (%)"])
+
+
+def test_18_daily_k_inherited_from_v42():
+    from datetime import date
+    from src.daily_k import infer_period, estimate_k
+    assert infer_period("Dien_nhan_T11_2026.xlsx") == (2026, 11)
+    days = pd.DataFrame(
+        [
+            {"Ngày": pd.Timestamp(2026, 10, 1), "Năm": 2026, "Tháng": 10, "Loại": "Thuong", "Cắt điện xác nhận": False, "Giá trị phân tích": 25_000_000.0, "Hợp lệ": True, "Lý do loại": ""},
+            {"Ngày": pd.Timestamp(2026, 10, 2), "Năm": 2026, "Tháng": 10, "Loại": "Thuong", "Cắt điện xác nhận": False, "Giá trị phân tích": 25_000_000.0, "Hợp lệ": True, "Lý do loại": ""},
+            {"Ngày": pd.Timestamp(2026, 10, 3), "Năm": 2026, "Tháng": 10, "Loại": "T7", "Cắt điện xác nhận": False, "Giá trị phân tích": 23_500_000.0, "Hợp lệ": True, "Lý do loại": ""},
+            {"Ngày": pd.Timestamp(2026, 10, 4), "Năm": 2026, "Tháng": 10, "Loại": "CN", "Cắt điện xác nhận": False, "Giá trị phân tích": 19_750_000.0, "Hợp lệ": True, "Lý do loại": ""},
+        ]
+    )
+    detail, overall = estimate_k(days)
+    t7_k = float(overall.loc[overall["Mã"] == "T7", "k trung vị"].iloc[0])
+    cn_k = float(overall.loc[overall["Mã"] == "CN", "k trung vị"].iloc[0])
+    assert abs(t7_k - 0.94) < 1e-6
+    assert abs(cn_k - 0.79) < 1e-6
