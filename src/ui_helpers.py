@@ -10,7 +10,7 @@ from .auth import require_authentication
 from .config import DEFAULT_K, HybridConfig
 from .data_loader import parse_snapshots_df
 from .model_manager import load_trained_bundle
-from .storage import PersistentStore
+from .storage import PersistentStore, is_cloud_postgres
 
 # Bản đồ chuyển tên cột/tham số kỹ thuật sang tiếng Việt chuẩn, có dấu, không có dấu gạch dưới
 DISPLAY_LABELS: dict[str, str] = {
@@ -188,3 +188,25 @@ def fmt_pct(val: float | None, digits: int = 3) -> str:
     if val is None or pd.isna(val):
         return "—"
     return f"{val:.{digits}f}%"
+
+
+def invalidate_downstream_cache() -> None:
+    """Xóa đồng bộ toàn bộ kết quả cũ (kiểm định, Ablation, dự báo, Orange) khi đổi dữ liệu/cấu hình/hệ số k."""
+    for key in (
+        "eval_detail_df",
+        "eval_stage_metrics",
+        "ablation_df",
+        "latest_forecast_table",
+        "orange_comparison_df",
+    ):
+        st.session_state.pop(key, None)
+
+
+def render_cloud_storage_warning(store: PersistentStore) -> None:
+    """Cảnh báo rõ nếu đang chạy SQLite cục bộ (dữ liệu & Optuna Study sẽ bị xóa khi Streamlit Cloud ngủ đông)."""
+    if not is_cloud_postgres(store.database_url):
+        st.warning(
+            "**Lưu ý lưu trữ Cloud:** Ứng dụng hiện đang dùng **SQLite cục bộ** (chưa gắn `DATABASE_URL` từ Neon PostgreSQL trong Secrets). "
+            "Nếu chạy trên Streamlit Community Cloud, dữ liệu đã nạp và các phiên Optuna sẽ bị xóa khi web khởi động lại — "
+            "hãy cấu hình `DATABASE_URL` trong Secrets hoặc tải **Bản sao lưu JSON** định kỳ ở Trang 02."
+        )

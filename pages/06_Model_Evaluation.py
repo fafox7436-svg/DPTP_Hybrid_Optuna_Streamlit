@@ -73,6 +73,7 @@ if c_run2.button("💾 Huấn luyện & Lưu mô hình cuối (để dự báo t
             best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
             dataset_version=(st.session_state.get("dataset_meta") or {}).get("version_tag", "local"),
             metrics_summary=st.session_state.get("eval_stage_metrics") or {},
+            last_closed_period=str(prep.index[-1]),
             store=store,
         )
         st.session_state["trained_model"] = model
@@ -178,6 +179,7 @@ if detail_df is not None and not detail_df.empty:
         shap_values=exp_r.shap_values if (exp_r and exp_r.shap_available) else None,
         shap_x_eval=exp_r.x_eval if (exp_r and exp_r.shap_available) else None,
         forecast_table=st.session_state.get("latest_forecast_table"),
+        orange_comparison=st.session_state.get("orange_comparison_df"),
     )
     dl1, dl2 = st.columns(2)
     dl1.download_button(

@@ -40,6 +40,7 @@ def save_trained_bundle(
     best_params: dict[str, Any],
     dataset_version: str,
     metrics_summary: dict[str, Any] | None = None,
+    last_closed_period: str = "",
     store: PersistentStore | None = None,
     output_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -51,6 +52,7 @@ def save_trained_bundle(
     metadata: dict[str, Any] = {
         "trained_at_utc": trained_at,
         "dataset_version": dataset_version,
+        "last_closed_period": last_closed_period,
         "feature_cols": list(model.feature_cols_),
         "trend_coefficients": model.trend_coefficients(),
         "metrics_summary": metrics_summary or {},

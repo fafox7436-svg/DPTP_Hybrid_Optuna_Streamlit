@@ -23,7 +23,7 @@ from src.optuna_optimizer import (
     load_existing_study,
     run_optuna_optimization,
 )
-from src.ui_helpers import fmt_pct, init_page, prettify_df, pretty_label
+from src.ui_helpers import fmt_pct, init_page, invalidate_downstream_cache, prettify_df, pretty_label, render_cloud_storage_warning
 from src.visualization import (
     plot_optuna_contour,
     plot_optuna_distribution,
@@ -36,6 +36,7 @@ from src.visualization import (
 
 store = init_page("05. Optuna Optimization", icon="🎯")
 st.title("🎯 Trang 5 – Tối ưu siêu tham số Optuna TPE")
+render_cloud_storage_warning(store)
 
 df = st.session_state.get("cleaned_df")
 if df is None or df.empty or len(df) < 24:
@@ -144,7 +145,7 @@ if study is not None and trials_df is not None and not trials_df.empty:
         cfg.xgb_params = {**cfg.xgb_params, **study.best_params}
         st.session_state["hybrid_config"] = cfg
         st.session_state["best_params"] = dict(study.best_params)
-        st.session_state.pop("eval_detail_df", None)
+        invalidate_downstream_cache()
         store.save_artifact("hybrid_config", json.dumps(cfg.to_dict(), ensure_ascii=False).encode("utf-8"), mime_type="application/json")
         store.save_artifact("best_params", json.dumps(study.best_params, ensure_ascii=False).encode("utf-8"), mime_type="application/json")
         st.success("Đã khóa Best Parameters! Chuyển sang trang **06 – Đánh giá mô hình** để chạy Final Test.")

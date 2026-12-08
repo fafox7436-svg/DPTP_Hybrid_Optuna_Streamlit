@@ -22,10 +22,11 @@ from src.data_loader import (
 )
 from src.data_validation import validate_electricity_data
 from src.exporter import export_single_table_excel
-from src.ui_helpers import init_page, prettify_df
+from src.ui_helpers import init_page, invalidate_downstream_cache, render_cloud_storage_warning, prettify_df
 
 store = init_page("02. Quản lý dữ liệu Excel", icon="🗂️")
 st.title("🗂️ Trang 2 – Quản lý dữ liệu Excel")
+render_cloud_storage_warning(store)
 
 tab_upload, tab_snap, tab_versions = st.tabs(
     ["1. Nạp & Cập nhật Excel", "2. Bản lưu ngày 14 (Tùy chọn)", "3. Lịch sử phiên bản & Khôi phục"]
@@ -135,7 +136,7 @@ with tab_upload:
                 "n_rows": len(final_df),
                 "date_range": validate_electricity_data(final_df).date_range,
             }
-            st.session_state.pop("eval_detail_df", None)
+            invalidate_downstream_cache()
             st.success(f"Đã lưu thành công phiên bản nguyên gốc & đã xử lý: `{clean_tag}`!")
             st.rerun()
 
@@ -185,7 +186,7 @@ with tab_versions:
             if restored_df is not None:
                 st.session_state["cleaned_df"] = restored_df
                 st.session_state["dataset_meta"] = restored_meta
-                st.session_state.pop("eval_detail_df", None)
+                invalidate_downstream_cache()
                 st.success(f"Đã khôi phục phiên bản `{restored_meta.get('version_tag')}` ({len(restored_df)} tháng).")
                 st.rerun()
 

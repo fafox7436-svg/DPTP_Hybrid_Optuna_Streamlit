@@ -86,6 +86,7 @@ if up_orange is not None:
                 {"Mô hình": "Hybrid LR–XGBoost (Optuna)", **{k: m_hyb[k] for k in ["WAPE (%)", "MAE (kWh)", "RMSE (kWh)", "MAPE (%)", "Bias (kWh)", "R²"]}},
             ]
         )
+        st.session_state["orange_comparison_df"] = comp_tbl
         st.dataframe(comp_tbl, use_container_width=True, hide_index=True)
 
         wape_imp = m_org["WAPE (%)"] - m_hyb["WAPE (%)"]

@@ -27,7 +27,7 @@ from src.daily_k import (
     resolve_channel_groups,
 )
 from src.equivalent_days import build_month_calendar, sensitivity_analysis_k, summarize_month_calendar
-from src.ui_helpers import init_page, prettify_df
+from src.ui_helpers import init_page, invalidate_downstream_cache, prettify_df
 
 store = init_page("04. Cấu hình & Ngày tương đương", icon="🎛️")
 st.title("🎛️ Trang 4 – Cấu hình mô hình lai & Ngày tương đương")
@@ -126,7 +126,7 @@ Sản lượng Y_t (kWh) ─► [1] r_t = Y_t / D_t ─► [2] z_t = ln(1 + r_t)
             weather_mode=weather_mode,
         )
         st.session_state["hybrid_config"] = updated
-        st.session_state.pop("eval_detail_df", None)
+        invalidate_downstream_cache()
         store.save_artifact("hybrid_config", json.dumps(updated.to_dict(), ensure_ascii=False).encode("utf-8"), mime_type="application/json")
         st.success("Đã lưu cấu hình mô hình lai!")
 
@@ -157,7 +157,7 @@ $$D_t = \\sum_{d \\in \\text{tháng } t} k_{\\text{loại ngày}}(d) \\times k_{
     if b1.button("Lưu phiên bản hệ số k mới", type="primary"):
         st.session_state["k_dict"] = k_curr
         tag = store.save_artifact("k_config", json.dumps(k_curr, ensure_ascii=False).encode("utf-8"), mime_type="application/json")
-        st.session_state.pop("eval_detail_df", None)
+        invalidate_downstream_cache()
         st.success(f"Đã lưu phiên bản hệ số k: `{tag}`.")
     if b2.button("Khôi phục hệ số k mặc định (v42)"):
         st.session_state["k_dict"] = dict(DEFAULT_K)
@@ -286,6 +286,10 @@ with tab_daily_k:
             with st.expander("Xem bảng tổng hợp hệ số k toàn giai đoạn đã nạp"):
                 st.dataframe(overall_k, use_container_width=True, hide_index=True)
 
+            include_overall_holidays = st.checkbox(
+                "Tự động lấy luôn hệ số Tết (Tet) và Lễ (Le) từ trung vị toàn giai đoạn đã đo nếu tháng đang chọn không có Tết/Lễ",
+                value=True,
+            )
             # Xây bộ hệ số mới từ các mã có k đề xuất hợp lệ
             proposed_k = dict(k_active)
             changed_keys = []
@@ -295,6 +299,15 @@ with tab_daily_k:
                 if code in proposed_k and pd.notna(val) and 0.05 <= float(val) <= 1.50:
                     proposed_k[code] = round(float(val), 4)
                     changed_keys.append(f"{code}: {k_active.get(code):.3f} → {proposed_k[code]:.4f}")
+            if include_overall_holidays and overall_k is not None and not overall_k.empty:
+                for hol_code in ("Tet", "Le"):
+                    if not any(s.startswith(f"{hol_code}:") for s in changed_keys):
+                        match_ov = overall_k[overall_k["Mã"] == hol_code]
+                        if not match_ov.empty and pd.notna(match_ov.iloc[0]["k trung vị"]):
+                            ov_val = float(match_ov.iloc[0]["k trung vị"])
+                            if 0.05 <= ov_val <= 1.50:
+                                proposed_k[hol_code] = round(ov_val, 4)
+                                changed_keys.append(f"{hol_code} (toàn kỳ): {k_active.get(hol_code):.3f} → {proposed_k[hol_code]:.4f}")
 
             if changed_keys:
                 st.info("Các hệ số sẽ được cập nhật khi áp dụng: **" + " | ".join(changed_keys) + "**")
@@ -306,7 +319,7 @@ with tab_daily_k:
                         mime_type="application/json",
                         metadata={"source": "daily_k_boundary_meters", "as_of": as_of_date.isoformat()},
                     )
-                    st.session_state.pop("eval_detail_df", None)
+                    invalidate_downstream_cache()
                     st.success(f"Đã áp dụng hệ số k thực đo vào toàn bộ mô hình và lưu phiên bản `{tag}`!")
             else:
                 st.warning("Chưa đủ ngày mẫu hợp lệ trước mốc chốt để đề xuất cập nhật hệ số k.")

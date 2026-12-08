@@ -311,6 +311,7 @@ def export_full_word_report(
     shap_values: np.ndarray | None = None,
     shap_x_eval: pd.DataFrame | None = None,
     forecast_table: pd.DataFrame | None = None,
+    orange_comparison: pd.DataFrame | None = None,
 ) -> bytes:
     """Xuất báo cáo Word (.docx) hoàn chỉnh kèm ĐẦY ĐỦ BẢNG VÀ 5 ĐỒ THỊ PNG ĐỘ PHÂN GIẢI CAO."""
     doc = Document()
@@ -411,6 +412,10 @@ def export_full_word_report(
     # 8. Kết quả dự báo 1 tháng tiếp theo
     doc.add_heading("8. Kết quả dự báo 1 tháng tiếp theo (nếu đã thực hiện)", level=1)
     _add_word_table(doc, forecast_table, font_size_pt=9)
+
+    if orange_comparison is not None and not orange_comparison.empty:
+        doc.add_heading("8.1. Đối chiếu với kết quả Orange", level=2)
+        _add_word_table(doc, orange_comparison, font_size_pt=9)
 
     # 9. Gợi ý câu lệnh để đưa file Word này cho AI phân tích sâu
     doc.add_heading("9. Gợi ý yêu cầu khi đưa báo cáo này cho AI phân tích sâu", level=1)

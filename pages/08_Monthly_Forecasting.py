@@ -17,7 +17,7 @@ from src.backtesting import prepare_indexed_history
 from src.config import COL_ENERGY, COL_EQ_DAYS, COL_HUMID, COL_MONTH, COL_RAIN, COL_TEMP, COL_YEAR, HybridConfig
 from src.data_loader import clean_electricity_df, read_excel_sheet
 from src.equivalent_days import build_month_calendar, summarize_month_calendar
-from src.exporter import export_single_table_excel
+from src.exporter import export_full_excel_report, export_full_word_report, export_single_table_excel
 from src.feature_engineering import (
     add_calendar_and_season_features,
     add_safe_lag_features,
@@ -129,9 +129,17 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
     model = None
     model_source = ""
     if use_saved_model:
-        model, _, _, _ = load_trained_bundle(store=store)
-        if model is not None:
-            model_source = "Mô hình đã lưu trong kho lưu trữ bền vững (model.joblib)"
+        saved_m, _, _, saved_meta = load_trained_bundle(store=store)
+        if saved_m is not None:
+            saved_last = str((saved_meta or {}).get("last_closed_period", "")).strip()
+            if saved_last and pd.Period(saved_last, freq="M") > cutoff_period:
+                st.warning(
+                    f"Chống rò rỉ ngày 14: Mô hình đã lưu (`model.joblib`) được huấn luyện đến tháng `{saved_last}` "
+                    f"(mới hơn mốc chốt hợp lệ `{cutoff_period}`). Hệ thống tự động huấn luyện lại đúng đến `{cutoff_period}`."
+                )
+            else:
+                model = saved_m
+                model_source = f"Mô hình đã lưu bền vững (model.joblib, chốt đến {saved_last or cutoff_period})"
 
     if model is None:
         train_feat = add_safe_lag_features(hist_cutoff, hist_cutoff, snapshots=st.session_state.get("snapshots_df"))
@@ -202,3 +210,89 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         type="primary",
     )
+
+
+st.divider()
+st.subheader("📤 Xuất báo cáo tổng hợp cuối cùng (sau khi chạy đầy đủ toàn bộ quy trình)")
+st.caption("Gom trọn toàn bộ kết quả: Dữ liệu, Cấu hình & Hệ số k, Optuna, Kiểm định, Ablation Study, SHAP, 6 biểu đồ PNG và Kết quả dự báo tháng tới vừa chạy.")
+
+if st.session_state.get("latest_forecast_table") is not None:
+    from src.backtesting import compute_time_split_plan, run_walk_forward
+    from src.explainability import compute_explainability
+
+    eval_detail = st.session_state.get("eval_detail_df")
+    eval_metrics = st.session_state.get("eval_stage_metrics")
+    if eval_detail is None and len(prep) >= 24:
+        split_plan = compute_time_split_plan(len(prep))
+        eval_detail, eval_metrics = run_walk_forward(
+            prep,
+            st.session_state["hybrid_config"],
+            split_plan,
+            stage="all",
+            snapshots=st.session_state.get("snapshots_df"),
+        )
+        st.session_state["eval_detail_df"] = eval_detail
+        st.session_state["eval_stage_metrics"] = eval_metrics
+
+    metrics_tbl = (
+        pd.DataFrame([{"Giai đoạn": k, **v} for k, v in (eval_metrics or {}).items()])
+        if eval_metrics
+        else None
+    )
+    exp_r = None
+    shap_df = None
+    try:
+        tf_all = add_safe_lag_features(prep, prep, snapshots=st.session_state.get("snapshots_df"))
+        m_shap = st.session_state.get("trained_model") or HybridLRXGBModel(st.session_state["hybrid_config"]).fit(tf_all)
+        exp_r = compute_explainability(m_shap, tf_all)
+        shap_df = exp_r.shap_mean_abs_df
+    except Exception:
+        pass
+
+    full_xlsx = export_full_excel_report(
+        raw_data=st.session_state.get("raw_df"),
+        cleaned_data=df,
+        feature_data=prep.reset_index(drop=True),
+        actual_predicted=eval_detail[["Kỳ dự báo", "Giai đoạn", "Thực tế (kWh)", "Dự báo (kWh)"]] if eval_detail is not None else None,
+        monthly_errors=eval_detail,
+        metrics_df=metrics_tbl,
+        walk_forward=eval_detail,
+        optuna_trials=st.session_state.get("optuna_trials_df"),
+        best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
+        ablation_results=st.session_state.get("ablation_df"),
+        shap_results=shap_df,
+    )
+    full_docx = export_full_word_report(
+        cleaned_data=df,
+        dataset_meta=st.session_state.get("dataset_meta"),
+        hybrid_config=st.session_state["hybrid_config"].to_dict(),
+        k_dict=st.session_state.get("k_dict"),
+        metrics_df=metrics_tbl,
+        walk_forward=eval_detail,
+        optuna_trials=st.session_state.get("optuna_trials_df"),
+        best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
+        ablation_results=st.session_state.get("ablation_df"),
+        shap_results=shap_df,
+        shap_values=exp_r.shap_values if (exp_r and exp_r.shap_available) else None,
+        shap_x_eval=exp_r.x_eval if (exp_r and exp_r.shap_available) else None,
+        forecast_table=st.session_state.get("latest_forecast_table"),
+        orange_comparison=st.session_state.get("orange_comparison_df"),
+    )
+    ex1, ex2 = st.columns(2)
+    ex1.download_button(
+        "📥 Tải trọn bộ Excel 11 Sheet (.xlsx)",
+        data=full_xlsx,
+        file_name="Bao_cao_Tong_hop_DPTP_TayNinh.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+    )
+    ex2.download_button(
+        "📝 Tải trọn bộ Word (Đủ 9 mục + 6 biểu đồ + Dự báo tháng tới) (.docx)",
+        data=full_docx,
+        file_name="Bao_cao_Tong_hop_DPTP_TayNinh_AI.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        type="primary",
+        use_container_width=True,
+    )
+else:
+    st.info("Hãy bấm nút **Chạy dự báo 1 tháng tiếp theo** ở phía trên để kích hoạt nút tải báo cáo tổng hợp đầy đủ cả 9 mục.")
