@@ -1,0 +1,31 @@
+{
+  "use_equivalent_days": true,
+  "use_log_transform": true,
+  "use_linear_trend": true,
+  "fit_intercept": true,
+  "feature_groups": {
+    "time": true,
+    "equivalent_days": false,
+    "weather": true,
+    "lags": true,
+    "estimate_14": false
+  },
+  "selected_features": null,
+  "include_rain": false,
+  "include_sin_cos": true,
+  "xgb_params": {
+    "n_estimators": 159,
+    "max_depth": 3,
+    "learning_rate": 0.020794246192914857,
+    "min_child_weight": 6.467767297908844,
+    "subsample": 0.8621602430061442,
+    "colsample_bytree": 0.7938549601035343,
+    "reg_alpha": 0.01776254846494532,
+    "reg_lambda": 6.899105472668994,
+    "random_state": 42,
+    "n_jobs": 1,
+    "objective": "reg:squarederror"
+  },
+  "seed": 42,
+  "weather_mode": "strict_historical_avg"
+}
