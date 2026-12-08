@@ -14,11 +14,11 @@ import streamlit as st
 
 from src.backtesting import compute_time_split_plan, prepare_indexed_history, run_walk_forward
 from src.config import COL_ENERGY
-from src.ui_helpers import fmt_kwh, fmt_mkwh, fmt_pct, init_page
+from src.ui_helpers import fmt_kwh, fmt_mkwh, fmt_pct, init_page, prettify_df
 from src.visualization import plot_actual_vs_predicted, plot_monthly_energy
 
 store = init_page("01. Dashboard tổng quan", icon="📊")
-st.title("📊 Trang 1 – Dashboard tổng quan")
+st.title("📊 Trang 1 – Bảng điều khiển tổng quan")
 
 df = st.session_state.get("cleaned_df")
 if df is None or df.empty:
@@ -56,12 +56,12 @@ r1c3.metric("Sản lượng bình quân", fmt_mkwh(float(df[COL_ENERGY].mean()))
 r1c4.metric("Trạng thái mô hình", "Đã huấn luyện" if trained_model is not None else "Chưa lưu mô hình")
 
 r2c1, r2c2, r2c3, r2c4 = st.columns(4)
-r2c1.metric("WAPE (Final Test)", fmt_pct(test_m.get("WAPE (%)")))
-r2c2.metric("MAE (Final Test)", fmt_mkwh(test_m.get("MAE (kWh)")))
-r2c3.metric("RMSE (Final Test)", fmt_mkwh(test_m.get("RMSE (kWh)")))
-r2c4.metric("Bias (Final Test)", fmt_mkwh(test_m.get("Bias (kWh)")))
+r2c1.metric("Sai số WAPE (Kiểm tra cuối)", fmt_pct(test_m.get("WAPE (%)")))
+r2c2.metric("Sai số MAE (Kiểm tra cuối)", fmt_mkwh(test_m.get("MAE (kWh)")))
+r2c3.metric("Sai số RMSE (Kiểm tra cuối)", fmt_mkwh(test_m.get("RMSE (kWh)")))
+r2c4.metric("Độ lệch Bias (Kiểm tra cuối)", fmt_mkwh(test_m.get("Bias (kWh)")))
 
-st.subheader("Biểu đồ Thực tế vs Dự báo (Actual vs Predicted)")
+st.subheader("Biểu đồ so sánh Thực tế và Dự báo")
 if eval_detail is not None and not eval_detail.empty:
     st.plotly_chart(plot_actual_vs_predicted(eval_detail), use_container_width=True)
 else:
@@ -69,10 +69,10 @@ else:
 
 col_left, col_right = st.columns(2)
 with col_left:
-    st.subheader("Best Parameters hiện hành")
+    st.subheader("Bộ siêu tham số tối ưu hiện hành")
     if best_params:
         st.dataframe(
-            pd.DataFrame([{"Siêu tham số": k, "Giá trị": v} for k, v in best_params.items()]),
+            prettify_df(pd.DataFrame([{"Siêu tham số": k, "Giá trị": v} for k, v in best_params.items()])),
             use_container_width=True,
             hide_index=True,
         )

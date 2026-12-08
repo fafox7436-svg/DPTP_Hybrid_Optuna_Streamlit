@@ -23,7 +23,7 @@ from src.data_validation import validate_electricity_data
 from src.equivalent_days import build_month_calendar, sensitivity_analysis_k
 from src.evaluation import compute_metrics
 from src.explainability import compute_explainability
-from src.exporter import export_full_excel_report
+from src.exporter import export_full_excel_report, export_full_word_report
 from src.hybrid_model import HybridLRXGBModel
 from src.model_manager import load_trained_bundle, save_trained_bundle
 from src.optuna_optimizer import load_existing_study, run_optuna_optimization
@@ -188,6 +188,9 @@ def test_12_13_14_15_16_persistence_export_and_security(tmp_path: Path):
         "Metrics", "Walk_Forward", "Optuna_Trials", "Best_Parameters", "Ablation_Results", "SHAP_Results",
     }
     assert expected_sheets.issubset(set(wb.sheetnames))
+    # Kiểm tra xuất báo cáo Word (.docx) cho AI phân tích sâu
+    docx_bytes = export_full_word_report(cleaned_data=df, hybrid_config=cfg.to_dict(), best_params=bp_reloaded)
+    assert len(docx_bytes) > 5000
 
     # Kiểm tra bảo mật mật khẩu
     assert verify_password("secret123", "secret123")

@@ -19,8 +19,8 @@ from src.evaluation import compute_metrics
 from src.ui_helpers import fmt_mkwh, fmt_pct, init_page
 from src.visualization import plot_orange_comparison
 
-init_page("09. So sánh với Orange", icon="🍊")
-st.title("🍊 Trang 9 – So sánh Hybrid LR–XGBoost với kết quả Orange")
+init_page("09. So sánh với Orange", icon="⚖️")
+st.title("⚖️ Trang 9 – So sánh Hybrid LR–XGBoost với kết quả Orange")
 
 st.warning(
     "**Lưu ý từ kết quả kiểm tra workflow `du bao dien thuong pham.ows`:** "

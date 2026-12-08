@@ -17,10 +17,10 @@ import streamlit as st
 
 from src.config import DEFAULT_K, DEFAULT_XGB_PARAMS, FEATURE_GROUP_LABELS, HybridConfig
 from src.equivalent_days import build_month_calendar, sensitivity_analysis_k, summarize_month_calendar
-from src.ui_helpers import init_page
+from src.ui_helpers import init_page, prettify_df
 
-store = init_page("04. Cấu hình Hybrid & Ngày TĐ", icon="🧩")
-st.title("🧩 Trang 4 – Cấu hình mô hình Hybrid & Ngày tương đương")
+store = init_page("04. Cấu hình Hybrid & Ngày TĐ", icon="🎛️")
+st.title("🎛️ Trang 4 – Cấu hình mô hình Hybrid & Ngày tương đương")
 
 tab_hybrid, tab_eq = st.tabs(["1. Cấu hình Hybrid LR–XGBoost", "2. Hệ số Ngày tương đương & Độ nhạy"])
 
@@ -161,7 +161,7 @@ $$D_t = \\sum_{d \\in \\text{tháng } t} k_{\\text{loại ngày}}(d) \\times k_{
         f"**Tổng ngày tương đương $D_t$ = {summ['Ngay_Tuong_Duong']:.3f}**."
     )
     with st.expander("Xem bảng chi tiết từng ngày trong tháng"):
-        st.dataframe(cal_df[["Ngày", "Thứ", "Loại ngày", "k_Loai_Ngay", "k_Cat_Dien", "k_Cuoi", "Nguon_Phan_Loai"]], use_container_width=True)
+        st.dataframe(prettify_df(cal_df[["Ngày", "Thứ", "Loại ngày", "k_Loai_Ngay", "k_Cat_Dien", "k_Cuoi", "Nguon_Phan_Loai"]]), use_container_width=True, hide_index=True)
 
     sens_df = sensitivity_analysis_k(y_chk, m_chk, base_k=k_curr)
     fig_sens = px.line(

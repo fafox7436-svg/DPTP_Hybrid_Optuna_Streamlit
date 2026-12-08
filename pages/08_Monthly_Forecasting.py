@@ -28,8 +28,8 @@ from src.hybrid_model import HybridLRXGBModel
 from src.model_manager import load_trained_bundle
 from src.ui_helpers import fmt_kwh, fmt_mkwh, init_page
 
-store = init_page("08. Dự báo tháng tiếp theo", icon="🚀")
-st.title("🚀 Trang 8 – Dự báo 1 tháng tiếp theo (Quy trình ngày 14)")
+store = init_page("08. Dự báo tháng tiếp theo", icon="🔮")
+st.title("🔮 Trang 8 – Dự báo 1 tháng tiếp theo (Quy trình ngày 14)")
 st.caption("Phiên bản này chỉ tập trung dự báo duy nhất 1 tháng tiếp theo theo đúng mốc phát hành ngày 14.")
 
 df = st.session_state.get("cleaned_df")
@@ -193,6 +193,7 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
             }
         ]
     )
+    st.session_state["latest_forecast_table"] = result_table
     st.dataframe(result_table, use_container_width=True, hide_index=True)
     st.download_button(
         f"📥 Xuất kết quả dự báo tháng {target_period.strftime('%m_%Y')} (.xlsx)",

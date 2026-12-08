@@ -1,4 +1,4 @@
-"""Trang 10 – Hướng dẫn đọc biểu đồ, giải thích thông số tiếng Việt & quy chuẩn các file dữ liệu đầu vào."""
+"""Trang 10 – Trung tâm đường dẫn nạp file dữ liệu, giải thích thông số và hướng dẫn đọc biểu đồ."""
 from __future__ import annotations
 
 import sys
@@ -14,13 +14,13 @@ import streamlit as st
 from src.exporter import export_single_table_excel
 from src.ui_helpers import init_page
 
-init_page("10. Hướng dẫn & Giải thích thông số", icon="📘")
-st.title("📘 Trang 10 – Giải thích thông số, Đồ thị & File dữ liệu đầu vào")
-st.caption("Tài liệu tra cứu nhanh bằng tiếng Việt giúp đọc hiểu toàn bộ biểu đồ, siêu tham số và chuẩn bị đúng file Excel.")
+init_page("10. Hướng dẫn & Trung tâm nạp file", icon="📘")
+st.title("📘 Trang 10 – Trung tâm nạp file, Giải thích thông số & Đồ thị")
+st.caption("Tra cứu nhanh bằng tiếng Việt: bấm trực tiếp để mở đúng trang đổ dữ liệu, hiểu rõ file nào bắt buộc và đọc nhanh mọi đồ thị.")
 
 tab_files, tab_metrics, tab_charts, tab_workflow = st.tabs(
     [
-        "📁 1. Ghi chú các File dữ liệu đầu vào",
+        "🗂️ 1. Trung tâm nạp file & Mức độ bắt buộc",
         "🔤 2. Giải thích Chỉ số & Siêu tham số",
         "📊 3. Cách đọc nhanh từng Đồ thị",
         "✅ 4. Quy trình vận hành ngày 14",
@@ -28,60 +28,89 @@ tab_files, tab_metrics, tab_charts, tab_workflow = st.tabs(
 )
 
 # =============================================================================
-# TAB 1: GHI CHÚ CÁC FILE DỮ LIỆU ĐẦU VÀO
+# TAB 1: TRUNG TÂM ĐƯỜNG DẪN NẠP FILE & GHI CHÚ MỨC ĐỘ TÁC ĐỘNG
 # =============================================================================
 with tab_files:
-    st.subheader("Tổng hợp 4 loại file dữ liệu đầu vào của hệ thống")
+    st.subheader("Lối tắt chuyển thẳng đến trang đổ dữ liệu (Click 1 lần)")
+    st.caption("Không cần tự tìm menu — bấm vào đúng loại file bạn đang có để chuyển thẳng tới trang nhập liệu tương ứng:")
+
+    def _safe_link(page_path: str, label: str, icon: str) -> None:
+        try:
+            st.page_link(page_path, label=label, icon=icon, use_container_width=True)
+        except Exception:
+            st.markdown(f"**{icon} {label}** *(mở từ menu bên trái)*")
+
+    lc1, lc2 = st.columns(2)
+    with lc1:
+        with st.container(border=True):
+            st.markdown("🔴 **BẮT BUỘC — Tác động trực tiếp tới toàn bộ dự báo**")
+            st.markdown("**1. File lịch sử điện thương phẩm chốt** (`Du lieu dien thuong pham 2023-2025.xlsx`, sheet `Bang tinh 5 tppt`)")
+            st.caption("Thiếu file này hệ thống không thể huấn luyện, kiểm định hay dự báo.")
+            _safe_link("pages/02_Data_Management.py", "Mở ngay Trang 02 – Nạp file Lịch sử chốt", "🗂️")
+
+        with st.container(border=True):
+            st.markdown("🟡 **TÁC ĐỘNG TRỰC TIẾP KHI DỰ BÁO THÁNG TỚI (Khuyên dùng)**")
+            st.markdown("**2. File thời tiết & lịch kỳ dự báo tháng tới** (`ban so lieu du bao.xlsx`, sheet `Sheet1`)")
+            st.caption("Cung cấp nhiệt độ, độ ẩm, lượng mưa dự báo cho tháng sắp tới (không cần cột Tổng thương phẩm).")
+            _safe_link("pages/08_Monthly_Forecasting.py", "Mở ngay Trang 08 – Nạp file Kỳ dự báo tháng tới", "🔮")
+
+    with lc2:
+        with st.container(border=True):
+            st.markdown("🟡 **TÁC ĐỘNG TRỰC TIẾP TỚI NGÀY TƯƠNG ĐƯƠNG ($D_t$)**")
+            st.markdown("**3. Cấu hình hệ số ngày ($k$), lịch lễ/Tết & ngày cắt điện**")
+            st.caption("Tác động trực tiếp tới bước chuẩn hóa $Y_t / D_t$ và hoàn nguyên sản lượng kWh.")
+            _safe_link("pages/04_Hybrid_Model.py", "Mở ngay Trang 04 – Chỉnh hệ số Ngày tương đương", "🎛️")
+
+        with st.container(border=True):
+            st.markdown("🟢 **TÙY CHỌN BỔ TRỢ (Không bắt buộc để chạy dự báo)**")
+            st.markdown("**4. Bản lưu ngày 14 (Snapshots)** & **5. File kết quả đối chứng Orange**")
+            st.caption("Bản lưu ngày 14 mở khóa nhánh số ước khi đủ ≥ 12 tháng; file Orange chỉ dùng để so sánh sai số.")
+            b_s1, b_s2 = st.columns(2)
+            with b_s1:
+                _safe_link("pages/02_Data_Management.py", "Nạp Bản lưu ngày 14 (Trang 02)", "🗂️")
+            with b_s2:
+                _safe_link("pages/09_Orange_Comparison.py", "Nạp file Orange (Trang 09)", "⚖️")
+
+    st.subheader("Bảng quy chuẩn chi tiết các file dữ liệu đầu vào")
     file_guide = pd.DataFrame(
         [
             {
-                "Loại file": "1. Dữ liệu lịch sử chốt (Bắt buộc)",
-                "Ví dụ thực tế": "Du lieu dien thuong pham 2023-2025.xlsx",
-                "Nạp ở trang": "Trang 02 – Tab 1",
-                "Sheet khuyến nghị": "Bang tinh 5 tppt",
-                "Cột bắt buộc": "Năm, Tháng, Tổng thương phẩm (kWh)",
-                "Cột bổ sung khuyên có": "Số ngày, Nhiệt độ TB (°C), Độ ẩm (%), Lượng mưa, Số ngày cắt điện",
+                "Mức độ": "🔴 BẮT BUỘC (Trực tiếp)",
+                "Loại file": "1. Dữ liệu lịch sử điện thương phẩm chốt",
+                "Tên file ví dụ": "Du lieu dien thuong pham 2023-2025.xlsx",
+                "Trang nạp": "Trang 02 – Tab 1",
+                "Sheet": "Bang tinh 5 tppt",
+                "Cột bắt buộc & đơn vị": "Năm, Tháng, Tổng thương phẩm (đơn vị kWh), Số ngày, Nhiệt độ TB (°C), Độ ẩm (%)",
             },
             {
-                "Loại file": "2. Dữ liệu kỳ dự báo tháng tới (Tùy chọn)",
-                "Ví dụ thực tế": "ban so lieu du bao.xlsx",
-                "Nạp ở trang": "Trang 08",
-                "Sheet khuyến nghị": "Sheet1",
-                "Cột bắt buộc": "Năm, Tháng",
-                "Cột bổ sung khuyên có": "Số ngày, Nhiệt độ TB, Độ ẩm, Lượng mưa (không cần cột Tổng thương phẩm)",
+                "Mức độ": "🟡 KHUYÊN DÙNG (Trực tiếp kỳ tới)",
+                "Loại file": "2. Dữ liệu thời tiết kỳ dự báo 1 tháng tới",
+                "Tên file ví dụ": "ban so lieu du bao.xlsx",
+                "Trang nạp": "Trang 08",
+                "Sheet": "Sheet1",
+                "Cột bắt buộc & đơn vị": "Năm, Tháng, Nhiệt độ TB (°C), Độ ẩm (%), Lượng mưa (không cần Tổng thương phẩm)",
             },
             {
-                "Loại file": "3. Bản lưu ngày 14 – Snapshots (Tùy chọn)",
-                "Ví dụ thực tế": "Ban_luu_ngay_14.xlsx",
-                "Nạp ở trang": "Trang 02 – Tab 2",
-                "Sheet khuyến nghị": "Sheet đầu tiên",
-                "Cột bắt buộc": "Ngày phát hành (đúng ngày 14, vd: 14/11/2026)",
-                "Cột bổ sung khuyên có": "Ước thương phẩm tháng phát hành, Nhiệt độ dự báo, Độ ẩm dự báo, Lượng mưa dự báo, Ngày tương đương kế hoạch",
+                "Mức độ": "🟢 TÙY CHỌN (Mở khóa số ước)",
+                "Loại file": "3. Bản lưu ngày 14 (Snapshots)",
+                "Tên file ví dụ": "Ban_luu_ngay_14.xlsx",
+                "Trang nạp": "Trang 02 – Tab 2",
+                "Sheet": "Sheet đầu tiên",
+                "Cột bắt buộc & đơn vị": "Ngày phát hành (đúng ngày 14), Ước thương phẩm tháng phát hành, Nhiệt độ/Độ ẩm dự báo",
             },
             {
-                "Loại file": "4. Kết quả đối chứng Orange (Tùy chọn)",
-                "Ví dụ thực tế": "Ket_qua_Orange.xlsx / .csv",
-                "Nạp ở trang": "Trang 09",
-                "Sheet khuyến nghị": "Sheet đầu tiên",
-                "Cột bắt buộc": "Năm, Tháng (hoặc YYYY-MM), Thực tế (kWh), Dự báo Orange (kWh)",
-                "Cột bổ sung khuyên có": "Cần xác nhận rõ đã chạy XGBoost (method_index = 1) hay Gradient Boosting (sklearn)",
+                "Mức độ": "🟢 TÙY CHỌN (Chỉ để đối chiếu)",
+                "Loại file": "4. Kết quả dự báo từ Orange",
+                "Tên file ví dụ": "Ket_qua_Orange.xlsx / .csv",
+                "Trang nạp": "Trang 09",
+                "Sheet": "Sheet đầu tiên",
+                "Cột bắt buộc & đơn vị": "Năm, Tháng (hoặc YYYY-MM), Thực tế (kWh), Dự báo Orange (kWh)",
             },
         ]
     )
     st.dataframe(file_guide, use_container_width=True, hide_index=True)
 
-    st.markdown(
-        """
-### Những lưu ý quan trọng khi chuẩn bị file Excel
-- **Đơn vị sản lượng:** Bắt buộc là **kWh** (hàng trăm triệu kWh/tháng, ví dụ `769.999.052`). Nếu nạp nhầm đơn vị MWh hoặc triệu kWh, hệ thống sẽ hiện cảnh báo màu vàng ở Trang 02.
-- **Tính liên tục của chuỗi thời gian:** Các tháng phải **liên tục, không bị nhảy cóc và không trùng tháng**. Nếu thiếu 1 tháng, hệ thống sẽ báo đỏ và không cho lưu để tránh làm sai biến độ trễ (lag).
-- **Quy mô dữ liệu:** Tối thiểu **24 tháng** để chạy kiểm định; khuyến nghị **60 tháng liên tục** để áp đúng chuẩn chia `1–35 (Train) / 36–47 (Validation) / 48 (Đệm) / 49–60 (Final Test)`. Khi chưa đủ 60 tháng (ví dụ 47 tháng), hệ thống tự chia thích ứng.
-- **File cập nhật hằng tháng:** Bạn không cần sửa trực tiếp file gốc cũ — chỉ cần tạo 1 file Excel có 1 dòng tháng mới vừa chốt (cùng tên cột) rồi chọn chế độ **Upload file cập nhật tháng mới (bổ sung)** ở Trang 02.
-- **Quy tắc chống rò rỉ dữ liệu tại ngày 14:** Khi dự báo tháng $t$ vào ngày 14 tháng $t-1$ (vd: ngày 14/11 dự báo tháng 12), hệ thống **chỉ dùng số chốt đến hết tháng $t-2$** (tháng 10). Sản lượng tháng $t-1$ (tháng 11) chưa chốt nên không được đưa vào tập huấn luyện.
-"""
-    )
-
-    st.subheader("Tải nhanh file Excel mẫu chuẩn (để đối chiếu tên cột)")
+    st.subheader("Tải nhanh 3 file Excel mẫu chuẩn (đúng tên cột, đúng font tiếng Việt)")
     c1, c2, c3 = st.columns(3)
     sample_hist = pd.DataFrame(
         [
@@ -132,45 +161,45 @@ with tab_metrics:
     metrics_vi = pd.DataFrame(
         [
             {
-                "Thuật ngữ": "WAPE (%)",
+                "Chỉ số": "WAPE (%)",
                 "Tên tiếng Việt": "Sai số tuyệt đối có trọng số",
                 "Cách hiểu đơn giản": "Tổng sản lượng lệch (kWh) chia cho tổng sản lượng thực tế. Đây là chỉ số QUAN TRỌNG NHẤT để chọn mô hình và tối ưu Optuna.",
                 "Mức nào là tốt?": "Càng nhỏ càng tốt (< 2% rất tốt; 2–3% tốt cho dự báo tháng).",
             },
             {
-                "Thuật ngữ": "MAE (kWh)",
+                "Chỉ số": "MAE (kWh)",
                 "Tên tiếng Việt": "Sai số tuyệt đối trung bình",
-                "Cách hiểu đơn giản": "Trung bình mỗi tháng dự báo lệch bao nhiêu kWh (không phân biệt lệch cao hay lệch thấp).",
+                "Cách hiểu đơn giản": "Trung bình mỗi tháng dự báo lệch bao nhiêu kWh (không phân biệt lệch cao hay thấp).",
                 "Mức nào là tốt?": "Càng nhỏ càng tốt (so trực tiếp bằng triệu kWh).",
             },
             {
-                "Thuật ngữ": "RMSE (kWh)",
+                "Chỉ số": "RMSE (kWh)",
                 "Tên tiếng Việt": "Căn bậc hai sai số bình phương TB",
-                "Cách hiểu đơn giản": "Giống MAE nhưng phạt RẤT NẶNG các tháng lệch lớn (như tháng Tết). Nếu RMSE lớn hơn MAE nhiều → có vài tháng bị vọt sai số.",
+                "Cách hiểu đơn giản": "Phạt RẤT NẶNG các tháng lệch lớn (như tháng Tết). Nếu RMSE cao hơn MAE nhiều nghĩa là có vài tháng bị vọt sai số.",
                 "Mức nào là tốt?": "Càng gần MAE và càng nhỏ càng tốt.",
             },
             {
-                "Thuật ngữ": "MAPE (%)",
+                "Chỉ số": "MAPE (%)",
                 "Tên tiếng Việt": "Sai số phần trăm tuyệt đối TB",
-                "Cách hiểu đơn giản": "Trung bình mỗi tháng lệch bao nhiêu % so với thực tế (tự động bỏ qua kỳ có thực tế = 0).",
-                "Mức nào là tốt?": "Càng nhỏ càng tốt (thường gần với WAPE).",
-            },
-            {
-                "Thuật ngữ": "sMAPE (%)",
-                "Tên tiếng Việt": "Sai số phần trăm đối xứng",
-                "Cách hiểu đơn giản": "Phiên bản cân bằng của MAPE để tránh bị méo khi có tháng sản lượng tụt thấp bất thường.",
+                "Cách hiểu đơn giản": "Trung bình mỗi tháng lệch bao nhiêu % so với thực tế (tự động lọc kỳ có thực tế = 0).",
                 "Mức nào là tốt?": "Càng nhỏ càng tốt.",
             },
             {
-                "Thuật ngữ": "Bias (kWh / %)",
+                "Chỉ số": "sMAPE (%)",
+                "Tên tiếng Việt": "Sai số phần trăm đối xứng",
+                "Cách hiểu đơn giản": "Phiên bản cân bằng của MAPE để giảm méo khi có tháng sản lượng tụt thấp bất thường.",
+                "Mức nào là tốt?": "Càng nhỏ càng tốt.",
+            },
+            {
+                "Chỉ số": "Bias (kWh / %)",
                 "Tên tiếng Việt": "Độ thiên lệch hệ thống",
-                "Cách hiểu đơn giản": "Trung bình của (Dự báo − Thực tế). Dương (+) là mô hình hay dự báo CAO hơn thực tế; Âm (−) là hay dự báo THẤP hơn thực tế.",
+                "Cách hiểu đơn giản": "Dương (+) là hay dự báo CAO hơn thực tế; Âm (−) là hay dự báo THẤP hơn thực tế.",
                 "Mức nào là tốt?": "Càng gần 0 càng tốt (trong khoảng ±1%).",
             },
             {
-                "Thuật ngữ": "R²",
+                "Chỉ số": "R²",
                 "Tên tiếng Việt": "Hệ số xác định",
-                "Cách hiểu đơn giản": "Tỷ lệ biến động thực tế mà mô hình giải thích được (tối đa = 1,0). Chỉ dùng tham khảo thêm, KHÔNG dùng làm tiêu chí duy nhất.",
+                "Cách hiểu đơn giản": "Tỷ lệ biến động thực tế mà mô hình giải thích được (tối đa = 1,0). Chỉ dùng tham khảo thêm.",
                 "Mức nào là tốt?": "Gần 1,0 (ví dụ > 0,90 là bám sát xu hướng).",
             },
         ]
@@ -180,46 +209,14 @@ with tab_metrics:
     st.subheader("B. 8 siêu tham số XGBoost & thuật ngữ trong Optuna (Trang 05)")
     params_vi = pd.DataFrame(
         [
-            {
-                "Thuật ngữ": "Trial / TPESampler / Seed",
-                "Nghĩa dễ hiểu": "Mỗi Trial là 1 lần Optuna thử một bộ tham số. TPESampler là thuật toán tự học từ các Trial trước để chọn bộ tham số thông minh hơn. Seed = 42 giúp chạy lại ra đúng kết quả cũ.",
-                "Gợi ý vận hành": "Mặc định 50 Trial là đủ tốt và nhanh (~15–20 giây).",
-            },
-            {
-                "Thuật ngữ": "n_estimators",
-                "Nghĩa dễ hiểu": "Số lượng cây quyết định (50–250). Nhiều cây hơn giúp học kỹ hơn nhưng quá nhiều dễ học vẹt (overfitting).",
-                "Gợi ý vận hành": "Để Optuna chọn trong 50–250.",
-            },
-            {
-                "Thuật ngữ": "max_depth",
-                "Nghĩa dễ hiểu": "Độ sâu tối đa của mỗi cây (1–3). Dữ liệu tháng chỉ ~47–60 dòng nên cây phải nông (1–3) để không học vẹt nhiễu.",
-                "Gợi ý vận hành": "Không nên tăng quá 3 với dữ liệu 60 tháng.",
-            },
-            {
-                "Thuật ngữ": "learning_rate",
-                "Nghĩa dễ hiểu": "Tốc độ học mỗi bước (0,01–0,15). Nhỏ thì học chậm nhưng mượt và ít bị vọt lố.",
-                "Gợi ý vận hành": "Để Optuna chọn theo thang log (0,01–0,15).",
-            },
-            {
-                "Thuật ngữ": "min_child_weight",
-                "Nghĩa dễ hiểu": "Số mẫu tối thiểu trong một nhánh lá (1–8). Càng lớn thì mô hình càng thận trọng, ít chia nhánh theo 1–2 tháng bất thường.",
-                "Gợi ý vận hành": "Giá trị cao (4–8) giúp ổn định khi chuỗi ngắn.",
-            },
-            {
-                "Thuật ngữ": "subsample",
-                "Nghĩa dễ hiểu": "Tỷ lệ dòng dữ liệu lấy ngẫu nhiên cho mỗi cây (0,7–1,0). Giúp giảm học vẹt.",
-                "Gợi ý vận hành": "Khoảng 0,7–1,0.",
-            },
-            {
-                "Thuật ngữ": "colsample_bytree",
-                "Nghĩa dễ hiểu": "Tỷ lệ cột đặc trưng lấy ngẫu nhiên cho mỗi cây (0,7–1,0). Tránh việc cây chỉ bám vào 1 biến duy nhất.",
-                "Gợi ý vận hành": "Khoảng 0,7–1,0.",
-            },
-            {
-                "Thuật ngữ": "reg_alpha / reg_lambda",
-                "Nghĩa dễ hiểu": "Hệ số phạt L1 (alpha) và L2 (lambda) giúp làm mượt trọng số, chống học vẹt. Càng lớn mô hình càng 'hiền' và ổn định.",
-                "Gợi ý vận hành": "Alpha 0–5; Lambda 0,5–10.",
-            },
+            {"Siêu tham số": "Số lần thử / Hạt giống (Seed)", "Nghĩa dễ hiểu": "Mỗi lần thử là 1 bộ tham số Optuna kiểm tra. Seed = 42 đảm bảo chạy lại ra đúng kết quả cũ.", "Gợi ý": "Mặc định 50 lần thử (~15–20 giây)."},
+            {"Siêu tham số": "Số cây quyết định (n_estimators)", "Nghĩa dễ hiểu": "Số cây cộng dồn trong XGBoost (50–250). Quá nhiều cây dễ học vẹt.", "Gợi ý": "50–250."},
+            {"Siêu tham số": "Độ sâu tối đa (max_depth)", "Nghĩa dễ hiểu": "Độ sâu mỗi cây (1–3). Dữ liệu tháng ~47–60 dòng cần cây nông để không học vẹt nhiễu.", "Gợi ý": "1–3."},
+            {"Siêu tham số": "Tốc độ học (learning_rate)", "Nghĩa dễ hiểu": "Bước điều chỉnh mỗi cây (0,01–0,15). Nhỏ thì học chậm nhưng mượt và ổn định.", "Gợi ý": "0,01–0,15."},
+            {"Siêu tham số": "Trọng số lá tối thiểu (min_child_weight)", "Nghĩa dễ hiểu": "Số mẫu tối thiểu ở nhánh lá (1–8). Lớn giúp mô hình thận trọng, không chạy theo 1–2 tháng bất thường.", "Gợi ý": "1–8."},
+            {"Siêu tham số": "Tỷ lệ lấy mẫu dòng (subsample)", "Nghĩa dễ hiểu": "Tỷ lệ tháng lấy ngẫu nhiên cho mỗi cây (0,7–1,0) nhằm chống học vẹt.", "Gợi ý": "0,7–1,0."},
+            {"Siêu tham số": "Tỷ lệ lấy mẫu cột (colsample_bytree)", "Nghĩa dễ hiểu": "Tỷ lệ biến lấy ngẫu nhiên cho mỗi cây (0,7–1,0) để không lệ thuộc 1 biến duy nhất.", "Gợi ý": "0,7–1,0."},
+            {"Siêu tham số": "Hệ số phạt L1 / L2 (reg_alpha, reg_lambda)", "Nghĩa dễ hiểu": "Làm mượt trọng số, giảm độ nhạy quá mức trước nhiễu dữ liệu.", "Gợi ý": "L1: 0–5; L2: 0,5–10."},
         ]
     )
     st.dataframe(params_vi, use_container_width=True, hide_index=True)
@@ -228,76 +225,54 @@ with tab_metrics:
 # TAB 3: CÁCH ĐỌC NHANH TỪNG ĐỒ THỊ
 # =============================================================================
 with tab_charts:
-    st.subheader("Nhóm 1 – Đồ thị Phân tích dữ liệu (Trang 03)")
+    st.subheader("Nhóm 1 – Đồ thị Phân tích phụ tải & Thời tiết (Trang 03)")
     eda_charts = pd.DataFrame(
         [
-            {"Đồ thị": "Diễn biến sản lượng theo tháng", "Nhìn vào cái gì?": "Đường đi lên đều theo năm chứng tỏ có xu hướng tăng trưởng (lý do phải tách Linear Trend). Các điểm tụt sâu rơi vào tháng Tết (tháng 1 hoặc 2)."},
-            {"Đồ thị": "Heatmap sản lượng Năm × Tháng", "Nhìn vào cái gì?": "Ô màu càng đậm là sản lượng càng cao. Giúp thấy ngay mùa cao điểm (thường tháng 3–5 nắng nóng và cuối năm) và tháng thấp điểm (Tết)."},
-            {"Đồ thị": "Heatmap tương quan Pearson", "Nhìn vào cái gì?": "Số từ −1 đến +1. Gần +1 (đỏ đậm) là cùng tăng; gần −1 (xanh đậm) là ngược chiều; gần 0 là ít liên hệ tuyến tính."},
-            {"Đồ thị": "Kiểm định ADF & KPSS", "Nhìn vào cái gì?": "Kiểm tra chuỗi có đứng yên hay đang trôi theo xu hướng. Nếu ADF có p-value > 0,05 (hoặc KPSS < 0,05) → chuỗi KHÔNG dừng → bắt buộc phải tách xu hướng tuyến tính trước khi đưa vào XGBoost."},
-            {"Đồ thị": "ACF & PACF (Tự tương quan)", "Nhìn vào cái gì?": "Mỗi cột là độ liên hệ với tháng cách đây k kỳ (Lag). Cột nào vượt khỏi 2 đường đứt nét đỏ là có tương quan đáng kể (ví dụ Lag 12 cao → tính mùa vụ chu kỳ 12 tháng rất rõ)."},
-            {"Đồ thị": "Linear Trend & Residual (e_t)", "Nhìn vào cái gì?": "Đường nét đứt cam là xu hướng tăng dài hạn z_t. Các cột bên dưới là phần dư e_t = z_t − Trend dao động quanh 0 — đây chính là phần mà XGBoost sẽ học."},
+            {"Đồ thị": "1. Diễn biến sản lượng theo tháng", "Cách đọc nhanh": "Đường đi lên đều theo năm chứng tỏ có xu hướng tăng trưởng (lý do phải tách xu hướng tuyến tính). Các điểm tụt sâu rơi vào tháng Tết."},
+            {"Đồ thị": "2. Bản đồ nhiệt Năm × Tháng", "Cách đọc nhanh": "Ô màu càng đậm là sản lượng càng cao — nhìn ra ngay mùa nắng nóng cao điểm và tháng Tết thấp điểm."},
+            {"Đồ thị": "3. Bản đồ nhiệt tương quan", "Cách đọc nhanh": "Gần +1 (đỏ đậm) là cùng tăng; gần −1 (xanh đậm) là ngược chiều; gần 0 là ít liên hệ tuyến tính."},
+            {"Đồ thị": "4 & 5. Kiểm định dừng (ADF/KPSS) & ACF/PACF", "Cách đọc nhanh": "Nếu chuỗi không dừng (ADF p > 0,05) thì cần tách xu hướng. Cột ACF/PACF vượt đường đứt đỏ cho thấy tính mùa vụ rõ (vd: độ trễ 12 tháng)."},
+            {"Đồ thị": "6 & 7. Xu hướng tuyến tính & Phần dư", "Cách đọc nhanh": "Đường nét đứt cam là xu hướng tăng dài hạn; phần dư dao động quanh 0 bên dưới chính là phần XGBoost sẽ học."},
         ]
     )
     st.dataframe(eda_charts, use_container_width=True, hide_index=True)
 
-    st.subheader("Nhóm 2 – 7 Đồ thị Optuna (Trang 05)")
+    st.subheader("Nhóm 2 – 7 Đồ thị Tối ưu Optuna (Trang 05)")
     opt_charts = pd.DataFrame(
         [
-            {"Đồ thị": "1. Optimization History", "Nhìn vào cái gì?": "Đường màu đỏ là Best WAPE giảm dần qua các Trial. Khi đường đỏ đi ngang nhiều Trial liên tiếp nghĩa là Optuna đã hội tụ, không cần chạy thêm quá nhiều."},
-            {"Đồ thị": "2. Hyperparameter Importance", "Nhìn vào cái gì?": "Thanh nào dài nhất là siêu tham số ảnh hưởng mạnh nhất tới sai số WAPE (thường là learning_rate, max_depth hoặc reg_lambda)."},
-            {"Đồ thị": "3. Slice Plot", "Nhìn vào cái gì?": "Xem 1 tham số cụ thể: vùng nào có nhiều chấm tụ ở vị trí THẤP nhất (WAPE nhỏ) là vùng giá trị tốt của tham số đó."},
-            {"Đồ thị": "4. Contour Plot", "Nhìn vào cái gì?": "Bản đồ nhiệt kết hợp 2 tham số cùng lúc. Vùng màu xanh đậm (WAPE thấp) là cặp giá trị tối ưu nhất."},
-            {"Đồ thị": "5. Parallel Coordinate Plot", "Nhìn vào cái gì?": "Mỗi đường nối xuyên qua 8 trục là 1 Trial. Lần theo các đường màu xanh đậm nhất (WAPE thấp nhất) để thấy tổ hợp tham số tốt."},
-            {"Đồ thị": "6. Trial Performance Distribution", "Nhìn vào cái gì?": "Phân bố WAPE của tất cả Trial. Nếu đỉnh phân bố tụ gần vạch đỏ Best WAPE → không gian tìm kiếm ổn định, ít bị hên xui."},
-            {"Đồ thị": "7. Top 10 Best Trials", "Nhìn vào cái gì?": "Xếp hạng 10 bộ tham số tốt nhất. Nếu Top 10 có WAPE chênh nhau rất ít → mô hình ổn định, không bị phụ thuộc 1 điểm duy nhất."},
+            {"Đồ thị": "1. Lịch sử tối ưu hóa sai số", "Cách đọc nhanh": "Đường đỏ giảm dần rồi đi ngang nghĩa là Optuna đã hội tụ tốt."},
+            {"Đồ thị": "2. Mức độ ảnh hưởng siêu tham số", "Cách đọc nhanh": "Thanh nào dài nhất là tham số tác động mạnh nhất tới sai số WAPE."},
+            {"Đồ thị": "3 & 4. Biểu đồ phân tán & Bản đồ đồng mức", "Cách đọc nhanh": "Vùng có nhiều chấm thấp hoặc màu xanh đậm nhất chính là vùng giá trị tối ưu."},
+            {"Đồ thị": "5. Biểu đồ tọa độ song song", "Cách đọc nhanh": "Lần theo các đường màu xanh đậm nhất để thấy tổ hợp 8 tham số tốt nhất."},
+            {"Đồ thị": "6 & 7. Phân bố sai số & Top 10 lần thử", "Cách đọc nhanh": "Top 10 chênh lệch nhau ít chứng tỏ mô hình ổn định, không ăn may."},
         ]
     )
     st.dataframe(opt_charts, use_container_width=True, hide_index=True)
 
-    st.subheader("Nhóm 3 – Đồ thị Đánh giá, Giám sát & Ablation (Trang 06)")
+    st.subheader("Nhóm 3 – Đồ thị Đánh giá, Giám sát & Giải thích SHAP (Trang 06 & 07)")
     eval_charts = pd.DataFrame(
         [
-            {"Đồ thị": "1. Actual vs Predicted", "Nhìn vào cái gì?": "Đường xanh ngọc (Dự báo) bám càng sát đường xanh đậm (Thực tế) càng tốt."},
-            {"Đồ thị": "2. Forecast Error (Cột sai số)", "Nhìn vào cái gì?": "Cột đỏ (dương) = dự báo CAO hơn thực tế; Cột xanh (âm) = dự báo THẤP hơn thực tế. Nếu toàn cột đỏ hoặc toàn cột xanh → mô hình đang bị lệch (Bias)."},
-            {"Đồ thị": "3 & 4. Residual Plot & Distribution", "Nhìn vào cái gì?": "Sai số (%) nên dao động ngẫu nhiên quanh vạch 0, phân bố hình chuông cân đối quanh 0 là đẹp."},
-            {"Đồ thị": "5. Scatter Thực tế vs Dự báo", "Nhìn vào cái gì?": "Các chấm nằm càng sát đường chéo đứt nét y = x thì dự báo càng chính xác."},
-            {"Đồ thị": "6. Rolling WAPE (3 tháng)", "Nhìn vào cái gì?": "Theo dõi sai số trượt theo thời gian (giám sát Drift). Nếu đường này tăng vọt kéo dài ở các tháng gần đây → phụ tải có biến động mới, cần chạy lại Optuna."},
-            {"Đồ thị": "7 & 8. Boxplot & Heatmap sai số", "Nhìn vào cái gì?": "Phát hiện tháng nào trong năm hay bị sai nhiều nhất (ví dụ tháng 1–2 có Tết Âm lịch)."},
-            {"Đồ thị": "9. Conformal Forecast Interval (80%)", "Nhìn vào cái gì?": "Dải băng mờ là khoảng dao động tin cậy 80%. Đường thực tế nằm gọn trong dải băng này ở đa số các tháng nghĩa là khoảng dự báo đáng tin cậy."},
-            {"Đồ thị": "Residual ACF (Giám sát phần dư)", "Nhìn vào cái gì?": "Nếu tất cả các cột đều nằm TRONG 2 đường đứt nét đỏ → sai số chỉ còn là nhiễu trắng, mô hình đã khai thác hết quy luật chuỗi thời gian."},
-            {"Đồ thị": "Ablation Study", "Nhìn vào cái gì?": "Thử tắt từng bộ phận (Ngày TĐ, Log, Linear Trend, Lag, Thời tiết) trên cùng tập kiểm tra. Cột nào có WAPE tăng vọt khi bị tắt chứng tỏ bộ phận đó RẤT quan trọng."},
+            {"Đồ thị": "Thực tế và Dự báo / Đối chiếu y = x", "Cách đọc nhanh": "Đường dự báo bám sát đường thực tế và các chấm tụ sát đường chéo y = x là đạt yêu cầu."},
+            {"Đồ thị": "Sai lệch từng tháng (Đỏ/Xanh)", "Cách đọc nhanh": "Đỏ = dự báo cao hơn thực tế; Xanh = dự báo thấp hơn thực tế. Xen kẽ đều đỏ/xanh chứng tỏ không bị lệch hệ thống (Bias gần 0)."},
+            {"Đồ thị": "WAPE trượt 3 tháng & ACF phần dư", "Cách đọc nhanh": "Nếu WAPE trượt tăng kéo dài gần đây → phụ tải đổi quy luật, nên chạy lại Optuna. Cột ACF phần dư nằm trong dải đứt đỏ là đẹp."},
+            {"Đồ thị": "Khoảng tin cậy dự báo 80%", "Cách đọc nhanh": "Đa số điểm thực tế nằm trong dải băng mờ nghĩa là khoảng tin cậy đáng tin."},
+            {"Đồ thị": "Thử nghiệm bật/tắt thành phần (Ablation)", "Cách đọc nhanh": "Tắt thành phần nào mà WAPE tăng vọt chứng tỏ thành phần đó rất quan trọng (vd: tách xu hướng & ngày tương đương)."},
+            {"Đồ thị": "Biểu đồ phân bố SHAP (Đỏ/Xanh)", "Cách đọc nhanh": "Chấm ĐỎ = biến có giá trị cao, XANH = thấp; nằm BÊN PHẢI vạch 0 là đẩy dự báo tăng, BÊN TRÁI là kéo giảm (không diễn giải thành nhân quả)."},
         ]
     )
     st.dataframe(eval_charts, use_container_width=True, hide_index=True)
-
-    st.subheader("Nhóm 4 – 4 Đồ thị Giải thích SHAP (Trang 07)")
-    shap_charts = pd.DataFrame(
-        [
-            {"Đồ thị": "1. XGBoost Feature Importance", "Nhìn vào cái gì?": "Mức độ sử dụng mỗi biến khi tách nhánh trong các cây XGBoost. Thanh càng dài biến càng hay được dùng."},
-            {"Đồ thị": "2. SHAP Summary (Beeswarm)", "Nhìn vào cái gì?": "Mỗi chấm là 1 tháng. Chấm màu ĐỎ = giá trị biến đó CAO (vd: trời nóng); màu XANH = THẤP. Chấm nằm BÊN PHẢI vạch 0 → đẩy dự báo TĂNG; BÊN TRÁI vạch 0 → kéo dự báo GIẢM."},
-            {"Đồ thị": "3. SHAP Bar", "Nhìn vào cái gì?": "Trung bình độ lớn tác động |SHAP| của từng biến. Xếp hạng nhanh biến nào chi phối mạnh nhất phần dư e_t."},
-            {"Đồ thị": "4. SHAP Dependence", "Nhìn vào cái gì?": "Xem mối quan hệ phi tuyến của riêng 1 biến (trục ngang = giá trị biến, trục dọc = mức đẩy dự báo lên/xuống). Lưu ý: SHAP chỉ là đóng góp dự báo, KHÔNG phải quan hệ nhân quả."},
-        ]
-    )
-    st.dataframe(shap_charts, use_container_width=True, hide_index=True)
 
 # =============================================================================
 # TAB 4: QUY TRÌNH VẬN HÀNH NGÀY 14
 # =============================================================================
 with tab_workflow:
-    st.subheader("Checklist 5 bước vận hành định kỳ vào ngày 14 hằng tháng")
+    st.subheader("Checklist 5 bước vận hành định kỳ ngày 14 hằng tháng")
     st.markdown(
         """
-1. **Bước 1 – Cập nhật số chốt mới (Trang 02):**
-   Vào **02 – Quản lý dữ liệu Excel**, chọn chế độ *Upload file cập nhật tháng mới* (hoặc upload lại toàn bộ workbook lịch sử mới nhất), kiểm tra thông báo xanh hợp lệ rồi bấm **Lưu dữ liệu**.
-2. **Bước 2 – Kiểm tra lịch nghỉ & cắt điện tháng tới (Trang 04):**
-   Vào **04 – Cấu hình Hybrid & Ngày TĐ → Tab 2**, nhập năm/tháng cần dự báo để kiểm tra số ngày lễ, Tết, ngày tương đương $D_t$ đã đúng thực tế chưa.
-3. **Bước 3 – Tối ưu lại tham số nếu dữ liệu thay đổi nhiều (Trang 05 — định kỳ 3–6 tháng/lần hoặc khi nạp đủ 60 tháng):**
-   Vào **05 – Tối ưu hóa Optuna TPE**, chạy 50 Trial rồi bấm **Áp dụng & Khóa Best Parameters**. *(Các tháng bình thường chỉ cần bỏ qua bước này nếu WAPE vẫn ổn định).*
-4. **Bước 4 – Đánh giá & Lưu mô hình mới nhất (Trang 06):**
-   Vào **06 – Đánh giá mô hình**, bấm **Chạy kiểm định Walk-forward** để kiểm tra WAPE/Bias, sau đó bấm **Huấn luyện & Lưu mô hình cuối**.
-5. **Bước 5 – Dự báo 1 tháng tiếp theo & Xuất Excel (Trang 08):**
-   Vào **08 – Dự báo tháng tiếp theo**, upload file thời tiết kỳ dự báo (nếu có), xác nhận thông tin ngày 14, bấm **Chạy dự báo 1 tháng tiếp theo** và tải file Excel kết quả.
+1. **Bước 1 – Nạp số chốt tháng mới (Trang 02):** Bổ sung 1 dòng tháng mới chốt hoặc nạp lại file lịch sử mới nhất → kiểm tra xanh hợp lệ → bấm **Lưu dữ liệu**.
+2. **Bước 2 – Kiểm tra Ngày tương đương tháng tới (Trang 04):** Kiểm tra lịch nghỉ lễ, Tết và ngày cắt điện kế hoạch của tháng cần dự báo.
+3. **Bước 3 – Tối ưu lại tham số (Trang 05 — định kỳ 3–6 tháng/lần hoặc khi nạp đủ 60 tháng):** Chạy 50 lần thử Optuna → bấm **Áp dụng & Khóa bộ tham số tối ưu**.
+4. **Bước 4 – Đánh giá, Lưu mô hình & Xuất báo cáo (Trang 06):** Chạy kiểm định → bấm **Huấn luyện & Lưu mô hình cuối** → tải **file Excel 11 Sheet** hoặc **file Word (.docx)** để gửi AI phân tích sâu.
+5. **Bước 5 – Dự báo 1 tháng tiếp theo (Trang 08):** Nạp file thời tiết kỳ dự báo (nếu có) → xác nhận dữ liệu ngày 14 → bấm **Chạy dự báo 1 tháng tiếp theo** → tải kết quả Excel.
 """
     )

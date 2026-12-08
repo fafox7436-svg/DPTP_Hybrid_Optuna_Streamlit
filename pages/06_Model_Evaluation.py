@@ -15,10 +15,10 @@ import streamlit as st
 from src.backtesting import compute_time_split_plan, prepare_indexed_history, run_ablation_study, run_walk_forward
 from src.evaluation import METRIC_DEFINITIONS
 from src.explainability import compute_explainability
-from src.exporter import export_full_excel_report
+from src.exporter import export_full_excel_report, export_full_word_report
 from src.hybrid_model import HybridLRXGBModel
 from src.model_manager import save_trained_bundle
-from src.ui_helpers import fmt_mkwh, fmt_pct, init_page
+from src.ui_helpers import fmt_mkwh, fmt_pct, init_page, prettify_df
 from src.visualization import (
     plot_ablation_wape,
     plot_acf_pacf,
@@ -33,8 +33,8 @@ from src.visualization import (
     plot_rolling_wape,
 )
 
-store = init_page("06. Đánh giá mô hình", icon="📈")
-st.title("📈 Trang 6 – Đánh giá mô hình & Ablation Study")
+store = init_page("06. Đánh giá mô hình", icon="✅")
+st.title("✅ Trang 6 – Đánh giá mô hình & Ablation Study")
 
 df = st.session_state.get("cleaned_df")
 if df is None or df.empty or len(df) < 24:
@@ -86,13 +86,13 @@ if detail_df is not None and not detail_df.empty:
     st.subheader("2. Tổng hợp 7 chỉ số đánh giá bắt buộc")
     metrics_rows = [{"Giai đoạn": st_name, **vals} for st_name, vals in stage_metrics.items()]
     metrics_table = pd.DataFrame(metrics_rows)
-    st.dataframe(metrics_table, use_container_width=True, hide_index=True)
+    st.dataframe(prettify_df(metrics_table), use_container_width=True, hide_index=True)
 
     with st.expander("Công thức & ý nghĩa 7 chỉ số đánh giá"):
         st.dataframe(pd.DataFrame(METRIC_DEFINITIONS), use_container_width=True, hide_index=True)
 
     st.subheader("3. Bảng kết quả chi tiết từng tháng")
-    st.dataframe(detail_df, use_container_width=True, height=340)
+    st.dataframe(prettify_df(detail_df), use_container_width=True, height=340, hide_index=True)
 
     st.subheader("4. Hệ thống 9 biểu đồ đánh giá dự báo & Giám sát mô hình")
     st.plotly_chart(plot_actual_vs_predicted(detail_df), use_container_width=True)
@@ -136,7 +136,7 @@ if detail_df is not None and not detail_df.empty:
         st.dataframe(ab_df, use_container_width=True, hide_index=True)
         st.plotly_chart(plot_ablation_wape(ab_df), use_container_width=True)
 
-    st.subheader("7. Xuất báo cáo Excel hoàn chỉnh (11 Sheet)")
+    st.subheader("7. Xuất báo cáo đầy đủ (Excel 11 Sheet & Word cho AI phân tích sâu)")
     shap_df = None
     if st.session_state.get("trained_model") is not None:
         try:
@@ -161,10 +161,32 @@ if detail_df is not None and not detail_df.empty:
         ablation_results=ab_df,
         shap_results=shap_df,
     )
-    st.download_button(
+    word_bytes = export_full_word_report(
+        cleaned_data=df,
+        dataset_meta=st.session_state.get("dataset_meta"),
+        hybrid_config=st.session_state["hybrid_config"].to_dict(),
+        k_dict=st.session_state.get("k_dict"),
+        metrics_df=metrics_table,
+        walk_forward=detail_df,
+        optuna_trials=st.session_state.get("optuna_trials_df"),
+        best_params=st.session_state.get("best_params") or st.session_state["hybrid_config"].xgb_params,
+        ablation_results=ab_df,
+        shap_results=shap_df,
+        forecast_table=st.session_state.get("latest_forecast_table"),
+    )
+    dl1, dl2 = st.columns(2)
+    dl1.download_button(
         "📥 Tải báo cáo Excel đầy đủ 11 Sheet (.xlsx)",
         data=excel_bytes,
         file_name="Bao_cao_DPTP_TayNinh_Hybrid_Optuna.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         type="primary",
+        use_container_width=True,
+    )
+    dl2.download_button(
+        "📝 Tải báo cáo Word tổng hợp cho AI phân tích sâu (.docx)",
+        data=word_bytes,
+        file_name="Bao_cao_Phan_tich_DPTP_TayNinh_AI.docx",
+        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        use_container_width=True,
     )

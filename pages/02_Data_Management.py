@@ -22,10 +22,10 @@ from src.data_loader import (
 )
 from src.data_validation import validate_electricity_data
 from src.exporter import export_single_table_excel
-from src.ui_helpers import init_page
+from src.ui_helpers import init_page, prettify_df
 
-store = init_page("02. Quản lý dữ liệu Excel", icon="📁")
-st.title("📁 Trang 2 – Quản lý dữ liệu Excel")
+store = init_page("02. Quản lý dữ liệu Excel", icon="🗂️")
+st.title("🗂️ Trang 2 – Quản lý dữ liệu Excel")
 
 tab_upload, tab_snap, tab_versions = st.tabs(
     ["1. Nạp & Cập nhật Excel", "2. Bản lưu ngày 14 (Tùy chọn)", "3. Lịch sử phiên bản & Khôi phục"]
@@ -178,7 +178,7 @@ with tab_versions:
     if ver_df.empty:
         st.info("Chưa có phiên bản dữ liệu nào trong kho lưu trữ.")
     else:
-        st.dataframe(ver_df, use_container_width=True, hide_index=True)
+        st.dataframe(prettify_df(ver_df), use_container_width=True, hide_index=True)
         sel_id = st.selectbox("Chọn ID phiên bản muốn khôi phục", ver_df["id"].tolist())
         if st.button("Khôi phục phiên bản đã chọn"):
             restored_df, restored_meta = store.load_dataset_version("cleaned", version_id=int(sel_id))

@@ -25,8 +25,8 @@ from src.visualization import (
     run_stationarity_tests,
 )
 
-init_page("03. Phân tích dữ liệu", icon="🔎")
-st.title("🔎 Trang 3 – Phân tích dữ liệu chuyên sâu (EDA)")
+init_page("03. Phân tích dữ liệu", icon="📈")
+st.title("📈 Trang 3 – Phân tích dữ liệu chuyên sâu (EDA)")
 
 df = st.session_state.get("cleaned_df")
 if df is None or df.empty:

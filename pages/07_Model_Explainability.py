@@ -19,7 +19,7 @@ from src.explainability import (
 )
 from src.feature_engineering import add_safe_lag_features
 from src.hybrid_model import HybridLRXGBModel
-from src.ui_helpers import init_page
+from src.ui_helpers import init_page, prettify_df, pretty_label
 from src.visualization import (
     plot_shap_bar,
     plot_shap_dependence,
@@ -27,8 +27,8 @@ from src.visualization import (
     plot_xgb_feature_importance,
 )
 
-init_page("07. Giải thích mô hình", icon="🧠")
-st.title("🧠 Trang 7 – Giải thích mô hình (Feature Importance & SHAP)")
+init_page("07. Giải thích mô hình", icon="💡")
+st.title("💡 Trang 7 – Giải thích mô hình (Feature Importance & SHAP)")
 
 st.info(
     "**Lưu ý phương pháp luận:** Giá trị SHAP phản ánh mức đóng góp của từng biến vào dự báo phần dư ($\\hat{e}_t$) "
@@ -62,7 +62,7 @@ with c2:
 if exp.shap_available and exp.shap_values is not None:
     st.plotly_chart(plot_shap_summary_beeswarm(exp.shap_values, exp.x_eval), use_container_width=True)
 
-    sel_feat = st.selectbox("Chọn biến xem SHAP Dependence Plot", list(exp.x_eval.columns))
+    sel_feat = st.selectbox("Chọn biến xem biểu đồ mức ảnh hưởng (SHAP)", list(exp.x_eval.columns), format_func=pretty_label)
     st.plotly_chart(plot_shap_dependence(exp.shap_values, exp.x_eval, sel_feat), use_container_width=True)
 
     st.subheader("Phân tích đóng góp theo nhóm biến (Thời tiết, Độ trễ, Thời gian)")
@@ -73,6 +73,6 @@ st.subheader("Phân tích các tháng dự báo sai lệch lớn nhất")
 eval_detail = st.session_state.get("eval_detail_df")
 if eval_detail is not None and not eval_detail.empty:
     worst_df = analyze_worst_error_months(eval_detail, top_n=5)
-    st.dataframe(worst_df, use_container_width=True, hide_index=True)
+    st.dataframe(prettify_df(worst_df), use_container_width=True, hide_index=True)
 else:
     st.info("Chạy kiểm định tại trang **06 – Đánh giá mô hình** để xem bảng các tháng có sai số cao nhất.")

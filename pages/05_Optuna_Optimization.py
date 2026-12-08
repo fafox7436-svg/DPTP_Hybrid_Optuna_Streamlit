@@ -23,7 +23,7 @@ from src.optuna_optimizer import (
     load_existing_study,
     run_optuna_optimization,
 )
-from src.ui_helpers import fmt_pct, init_page
+from src.ui_helpers import fmt_pct, init_page, prettify_df, pretty_label
 from src.visualization import (
     plot_optuna_contour,
     plot_optuna_distribution,
@@ -58,7 +58,7 @@ existing_names = [s["study_name"] for s in saved_studies]
 study_name = col_st1.text_input("Tên Study", value=existing_names[0] if existing_names else "dptp_tayninh_hybrid_v1")
 if saved_studies:
     with st.expander(f"Danh sách {len(saved_studies)} Study đã lưu trong {store.backend_label()}"):
-        st.dataframe(pd.DataFrame(saved_studies), use_container_width=True, hide_index=True)
+        st.dataframe(prettify_df(pd.DataFrame(saved_studies)), use_container_width=True, hide_index=True)
 
 if col_st2.button("📂 Tải Study đã chạy (không tối ưu lại)", use_container_width=True):
     loaded = load_existing_study(study_name, store.database_url)
@@ -136,7 +136,7 @@ if study is not None and trials_df is not None and not trials_df.empty:
     m3.metric("Thời gian chạy gần nhất", f"{st.session_state.get('optuna_elapsed', 0.0):.1f} giây")
 
     bp_df = pd.DataFrame([{"Siêu tham số": k, "Giá trị tối ưu": v} for k, v in study.best_params.items()])
-    st.dataframe(bp_df, use_container_width=True, hide_index=True)
+    st.dataframe(prettify_df(bp_df), use_container_width=True, hide_index=True)
 
     b_lock, b_exp = st.columns(2)
     if b_lock.button("🔒 Áp dụng & Khóa Best Parameters cho Final Test", type="primary", use_container_width=True):
@@ -159,9 +159,9 @@ if study is not None and trials_df is not None and not trials_df.empty:
 
     top10_df = trials_df.sort_values("WAPE (%)", ascending=True).head(10).reset_index(drop=True)
     st.subheader("4. Top 10 Trial tốt nhất & Bảng toàn bộ Trial")
-    st.dataframe(top10_df, use_container_width=True, hide_index=True)
+    st.dataframe(prettify_df(top10_df), use_container_width=True, hide_index=True)
     with st.expander("Xem toàn bộ Trial History"):
-        st.dataframe(trials_df, use_container_width=True, hide_index=True)
+        st.dataframe(prettify_df(trials_df), use_container_width=True, hide_index=True)
 
     st.subheader("5. Hệ thống 7 biểu đồ phân tích Optuna")
     st.plotly_chart(plot_optuna_history(trials_df), use_container_width=True)
@@ -175,12 +175,12 @@ if study is not None and trials_df is not None and not trials_df.empty:
 
     param_cols = [c for c in DEFAULT_OPTUNA_SPACE.keys() if c in trials_df.columns]
     if len(param_cols) >= 2:
-        sel_slice = st.selectbox("Chọn tham số cho Slice Plot", param_cols, index=0)
+        sel_slice = st.selectbox("Chọn siêu tham số để xem biểu đồ phân tán", param_cols, index=0, format_func=pretty_label)
         st.plotly_chart(plot_optuna_slice(trials_df, sel_slice), use_container_width=True)
 
         cc1, cc2 = st.columns(2)
-        px_col = cc1.selectbox("Trục X cho Contour Plot", param_cols, index=0)
-        py_col = cc2.selectbox("Trục Y cho Contour Plot", param_cols, index=min(1, len(param_cols) - 1))
+        px_col = cc1.selectbox("Siêu tham số trục ngang (X)", param_cols, index=0, format_func=pretty_label)
+        py_col = cc2.selectbox("Siêu tham số trục dọc (Y)", param_cols, index=min(1, len(param_cols) - 1), format_func=pretty_label)
         st.plotly_chart(plot_optuna_contour(trials_df, px_col, py_col), use_container_width=True)
 
         st.plotly_chart(plot_optuna_parallel(trials_df, param_cols), use_container_width=True)
