@@ -210,3 +210,13 @@ def render_cloud_storage_warning(store: PersistentStore) -> None:
             "Nếu chạy trên Streamlit Community Cloud, dữ liệu đã nạp và các phiên Optuna sẽ bị xóa khi web khởi động lại — "
             "hãy cấu hình `DATABASE_URL` trong Secrets hoặc tải **Bản sao lưu JSON** định kỳ ở Trang 02."
         )
+def invalidate_downstream_cache() -> None:
+    """Xóa đồng bộ toàn bộ kết quả cũ (kiểm định, Ablation, dự báo, Orange) khi đổi dữ liệu/cấu hình/hệ số k."""
+    for key in (
+        "eval_detail_df",
+        "eval_stage_metrics",
+        "ablation_df",
+        "latest_forecast_table",
+        "orange_comparison_df",
+    ):
+        st.session_state.pop(key, None)
