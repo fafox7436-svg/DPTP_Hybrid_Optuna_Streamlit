@@ -286,3 +286,39 @@ def test_19_daily_k_end_to_end_workbook():
     target_cal = build_month_calendar(2026, 11)
     rec_df = recommend_target_k(detail=detail_days, target_calendar=target_cal, holiday_notes=pd.DataFrame(), overall=overall_k)
     assert not rec_df.empty
+
+
+def test_9_li2025_baselines_peak_metrics_and_weather_scenarios():
+    """Kiểm tra 3 cải tiến từ Li et al. (2025): Baselines (NaiveSeasonal/Pure LR/RF), Peak Metrics (PMAPE/PTE), và Gaussian Weather Scenarios."""
+    from src.evaluation import compute_peak_metrics
+    from src.feature_engineering import add_safe_lag_features, simulate_weather_scenarios
+
+    raw = _make_synthetic_60m(seed=101)
+    prep = prepare_indexed_history(raw, k_dict=DEFAULT_K)
+    split = compute_time_split_plan(len(prep))
+    cfg = HybridConfig()
+
+    # 1. Peak metrics
+    detail_df, _ = run_walk_forward(prep, cfg, split, stage="test")
+    pk = compute_peak_metrics(detail_df)
+    assert np.isfinite(pk["Peak MAPE (%)"]) and pk["Peak MAPE (%)"] >= 0.0
+    assert isinstance(pk["Độ lệch tháng đỉnh (tháng)"], int)
+    assert pk["Tháng đỉnh thực tế"] != "—"
+
+    # 2. Ablation + External Baselines + timing
+    ab_df = run_ablation_study(prep, cfg, split, stage="test")
+    labels = ab_df["Cấu hình thử nghiệm"].tolist()
+    assert any("NaiveSeasonal" in lb for lb in labels)
+    assert any("Linear Regression thuần" in lb for lb in labels)
+    assert any("Random Forest" in lb for lb in labels)
+    assert "Peak MAPE (%)" in ab_df.columns
+    assert "Thời gian (s)" in ab_df.columns
+
+    # 3. Gaussian weather scenarios
+    train_feat = add_safe_lag_features(prep.iloc[:-1], prep.iloc[:-1])
+    model = HybridLRXGBModel(cfg).fit(train_feat)
+    target_feat = add_safe_lag_features(prep.iloc[[-1]], prep.iloc[:-1])
+    sc_df, mc = simulate_weather_scenarios(model, target_feat, prep.iloc[:-1], int(prep.index[-1].month), n_sim=50, seed=42)
+    assert len(sc_df) == 4
+    assert mc["p10_kwh"] <= mc["p50_kwh"] <= mc["p90_kwh"]
+    assert mc["min_kwh"] <= mc["p10_kwh"] and mc["p90_kwh"] <= mc["max_kwh"]

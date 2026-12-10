@@ -18,6 +18,7 @@ Trong MỖI fold dự báo tháng t vào ngày 14 tháng t-1:
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,12 +26,13 @@ import numpy as np
 import pandas as pd
 
 from .config import COL_ENERGY, COL_EQ_DAYS, COL_MONTH, COL_YEAR, HybridConfig
-from .evaluation import compute_metrics, compute_monthly_errors
+from .evaluation import compute_metrics, compute_monthly_errors, compute_peak_metrics
 from .feature_engineering import (
     add_calendar_and_season_features,
     add_safe_lag_features,
     issue_date_for,
     resolve_weather_for_target,
+    get_active_feature_columns,
     to_period_index,
 )
 from .hybrid_model import HybridLRXGBModel
@@ -250,6 +252,89 @@ def run_walk_forward(
     return detail_df, stage_metrics
 
 
+def run_baseline_walk_forward(
+    prepared_history: pd.DataFrame,
+    base_config: HybridConfig,
+    split_plan: TimeSplitPlan,
+    baseline_type: str,  # "naive_seasonal" | "pure_lr" | "random_forest"
+    stage: str = "test",
+    snapshots: pd.DataFrame | None = None,
+    target_col: str = COL_ENERGY,
+) -> tuple[pd.DataFrame, dict[str, float], dict[str, object]]:
+    """Chạy mô hình đối chứng ngoài (NaiveSeasonal, Pure LR, Random Forest – Li et al., 2025) trên cùng lịch Walk-forward."""
+    from sklearn.ensemble import RandomForestRegressor
+    from sklearn.linear_model import LinearRegression
+
+    periods = prepared_history.index
+    indices: list[tuple[int, str]] = []
+    if stage in ("validation", "all"):
+        indices.extend((i, "Validation") for i in range(split_plan.val_start_idx, split_plan.val_end_idx + 1))
+    if stage in ("test", "all"):
+        indices.extend((i, "Final Test") for i in range(split_plan.test_start_idx, split_plan.test_end_idx + 1))
+
+    rows = []
+    for idx, stage_label in indices:
+        target = periods[idx]
+        cutoff = target - 2
+        train_raw = prepared_history.loc[prepared_history.index <= cutoff].copy()
+        actual_val = float(prepared_history.loc[target, target_col])
+        d_target = float(prepared_history.loc[target, COL_EQ_DAYS]) if COL_EQ_DAYS in prepared_history.columns else 1.0
+
+        if baseline_type == "naive_seasonal":
+            prev_yr = target - 12
+            if prev_yr in train_raw.index:
+                y_prev = float(train_raw.loc[prev_yr, target_col])
+                if base_config.use_equivalent_days and COL_EQ_DAYS in train_raw.columns:
+                    d_prev = float(train_raw.loc[prev_yr, COL_EQ_DAYS])
+                    y_pred = (y_prev / d_prev) * d_target if d_prev > 0 else y_prev
+                else:
+                    y_pred = y_prev
+            else:
+                y_pred = float(train_raw[target_col].iloc[-1])
+
+        elif baseline_type == "pure_lr":
+            tmp_model = HybridLRXGBModel(base_config)
+            d_train = tmp_model._scale_days(train_raw)
+            z_train = tmp_model.transform_target(train_raw[target_col].to_numpy(dtype=float), d_train)
+            t_train = tmp_model._time_vector(train_raw)
+            lr = LinearRegression().fit(t_train, z_train)
+            t_fut = tmp_model._time_vector(prepared_history.loc[[target]])
+            z_hat = lr.predict(t_fut)
+            d_fut = tmp_model._scale_days(prepared_history.loc[[target]])
+            y_pred = float(tmp_model.inverse_transform(z_hat, d_fut)[0])
+
+        elif baseline_type == "random_forest":
+            train_feat = add_safe_lag_features(train_raw, train_raw, snapshots=snapshots, target_col=target_col)
+            future_raw = prepared_history.loc[[target]].copy()
+            future_raw, _ = resolve_weather_for_target(future_raw, train_raw, target, snapshots=snapshots, weather_mode=base_config.weather_mode)
+            future_feat = add_safe_lag_features(future_raw, train_raw, snapshots=snapshots, target_col=target_col)
+            feat_cols = get_active_feature_columns(base_config, list(train_feat.columns))
+            X_tr = train_feat[feat_cols].apply(pd.to_numeric, errors="coerce")
+            med = X_tr.median().fillna(0.0)
+            X_tr = X_tr.fillna(med)
+            y_tr = train_feat[target_col].to_numpy(dtype=float)
+            X_fut = future_feat[feat_cols].apply(pd.to_numeric, errors="coerce").fillna(med)
+            rf = RandomForestRegressor(n_estimators=80, max_depth=6, random_state=42, n_jobs=1)
+            rf.fit(X_tr, y_tr)
+            y_pred = max(0.0, float(rf.predict(X_fut)[0]))
+        else:
+            raise ValueError(f"baseline_type không hợp lệ: {baseline_type}")
+
+        rows.append(
+            {
+                "Kỳ dự báo": str(target),
+                "Giai đoạn": stage_label,
+                "Thực tế (kWh)": actual_val,
+                "Dự báo (kWh)": y_pred,
+            }
+        )
+
+    detail_df = compute_monthly_errors(pd.DataFrame(rows))
+    metrics = compute_metrics(detail_df["Thực tế (kWh)"], detail_df["Dự báo (kWh)"])
+    peak = compute_peak_metrics(detail_df)
+    return detail_df, metrics, peak
+
+
 def run_ablation_study(
     prepared_history: pd.DataFrame,
     base_config: HybridConfig,
@@ -258,7 +343,7 @@ def run_ablation_study(
     snapshots: pd.DataFrame | None = None,
     target_col: str = COL_ENERGY,
 ) -> pd.DataFrame:
-    """Chạy Ablation Study trên CÙNG tập kiểm tra và điều kiện đánh giá."""
+    """Chạy Ablation Study và các mô hình đối chứng (NaiveSeasonal, Pure LR, Random Forest – Li et al., 2025) trên CÙNG tập kiểm tra."""
     variants: list[tuple[str, dict[str, Any]]] = [
         ("1. Full Hybrid (Chuẩn hóa D + Log + Trend + Lag + Thời tiết)", {}),
         ("2. Không chuẩn hóa Ngày tương đương (D_t = 1)", {"use_equivalent_days": False}),
@@ -275,6 +360,7 @@ def run_ablation_study(
     if snapshots is not None and not snapshots.empty:
         variants.append(("8. Bổ sung tín hiệu Số ước ngày 14", {"add_group": "estimate_14"}))
 
+    m_key = "Final Test" if stage == "test" else "Validation"
     results = []
     for label, mod in variants:
         cfg = HybridConfig.from_dict(base_config.to_dict())
@@ -292,23 +378,61 @@ def run_ablation_study(
         if "add_group" in mod:
             cfg.feature_groups[mod["add_group"]] = True
 
-        _, st_metrics = run_walk_forward(
+        t0 = time.perf_counter()
+        d_sub, st_metrics = run_walk_forward(
             prepared_history, cfg, split_plan, stage=stage, snapshots=snapshots, target_col=target_col
         )
-        m_key = "Final Test" if stage == "test" else "Validation"
+        elapsed = time.perf_counter() - t0
         m = st_metrics[m_key]
+        pk = compute_peak_metrics(d_sub)
         results.append(
             {
                 "Cấu hình thử nghiệm": label,
                 "Tập đánh giá": m_key,
                 "WAPE (%)": m["WAPE (%)"],
+                "Peak MAPE (%)": pk["Peak MAPE (%)"],
                 "MAE (kWh)": m["MAE (kWh)"],
                 "RMSE (kWh)": m["RMSE (kWh)"],
                 "MAPE (%)": m["MAPE (%)"],
                 "Bias (kWh)": m["Bias (kWh)"],
                 "R²": m["R²"],
+                "Thời gian (s)": round(elapsed, 3),
             }
         )
+
+    # Mô hình đối chứng ngoài (tham chiếu Li et al., 2025 – Energy & Buildings)
+    baselines = [
+        ("Đối chứng A: NaiveSeasonal (Cùng tháng năm trước)", "naive_seasonal"),
+        ("Đối chứng B: Linear Regression thuần (Chỉ xu hướng)", "pure_lr"),
+        ("Đối chứng C: Random Forest (n=80, depth=6)", "random_forest"),
+    ]
+    for b_label, b_type in baselines:
+        t0 = time.perf_counter()
+        _, bm, bpk = run_baseline_walk_forward(
+            prepared_history,
+            base_config,
+            split_plan,
+            baseline_type=b_type,
+            stage=stage,
+            snapshots=snapshots,
+            target_col=target_col,
+        )
+        elapsed = time.perf_counter() - t0
+        results.append(
+            {
+                "Cấu hình thử nghiệm": b_label,
+                "Tập đánh giá": m_key,
+                "WAPE (%)": bm["WAPE (%)"],
+                "Peak MAPE (%)": bpk["Peak MAPE (%)"],
+                "MAE (kWh)": bm["MAE (kWh)"],
+                "RMSE (kWh)": bm["RMSE (kWh)"],
+                "MAPE (%)": bm["MAPE (%)"],
+                "Bias (kWh)": bm["Bias (kWh)"],
+                "R²": bm["R²"],
+                "Thời gian (s)": round(elapsed, 3),
+            }
+        )
+
     df_res = pd.DataFrame(results)
     if not df_res.empty:
         base_wape = df_res.iloc[0]["WAPE (%)"]

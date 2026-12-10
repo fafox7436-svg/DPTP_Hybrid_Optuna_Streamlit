@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from src.backtesting import compute_time_split_plan, prepare_indexed_history, run_ablation_study, run_walk_forward
-from src.evaluation import METRIC_DEFINITIONS
+from src.evaluation import METRIC_DEFINITIONS, PEAK_METRIC_DEFINITIONS, compute_peak_metrics
 from src.explainability import compute_explainability
 from src.exporter import export_full_excel_report, export_full_word_report
 from src.hybrid_model import HybridLRXGBModel
@@ -92,6 +92,20 @@ if detail_df is not None and not detail_df.empty:
     with st.expander("Công thức & ý nghĩa 7 chỉ số đánh giá"):
         st.dataframe(pd.DataFrame(METRIC_DEFINITIONS), use_container_width=True, hide_index=True)
 
+    st.subheader("2b. Đánh giá phụ tải đỉnh (Peak Load Evaluation – Li et al., 2025)")
+    peak_rows = []
+    for st_name in ["Validation", "Final Test"]:
+        sub_pk = detail_df[detail_df["Giai đoạn"] == st_name]
+        if not sub_pk.empty:
+            peak_rows.append({"Giai đoạn": st_name, **compute_peak_metrics(sub_pk)})
+    non_buf_pk = detail_df[detail_df["Giai đoạn"] != "Tháng đệm"]
+    if not non_buf_pk.empty and len(peak_rows) >= 2:
+        peak_rows.append({"Giai đoạn": "Tổng (Val + Test)", **compute_peak_metrics(non_buf_pk)})
+    if peak_rows:
+        st.dataframe(prettify_df(pd.DataFrame(peak_rows)), use_container_width=True, hide_index=True)
+    with st.expander("Ý nghĩa các chỉ số đánh giá phụ tải đỉnh (PMAPE, PTE theo tháng)"):
+        st.dataframe(pd.DataFrame(PEAK_METRIC_DEFINITIONS), use_container_width=True, hide_index=True)
+
     st.subheader("3. Bảng kết quả chi tiết từng tháng")
     st.dataframe(prettify_df(detail_df), use_container_width=True, height=340, hide_index=True)
 
@@ -119,10 +133,10 @@ if detail_df is not None and not detail_df.empty:
         st.subheader("5. Giám sát phần dư & Drift (Residual ACF)")
         st.plotly_chart(plot_acf_pacf(detail_df["Sai số (%)"], kind="acf", nlags=10), use_container_width=True)
 
-    st.subheader("6. Ablation Study (So sánh trên cùng tập kiểm tra)")
+    st.subheader("6. Ablation Study & Mô hình đối chứng (NaiveSeasonal, Pure LR, Random Forest)")
     ab_stage = st.radio("Tập đánh giá Ablation", ["Final Test", "Validation"], horizontal=True)
     if st.button("🧪 Chạy Ablation Study"):
-        with st.spinner("Đang chạy 7 cấu hình Ablation trên cùng tập kiểm tra..."):
+        with st.spinner("Đang chạy Ablation Study và 3 mô hình đối chứng (NaiveSeasonal, Pure LR, Random Forest)..."):
             ab_df = run_ablation_study(
                 prep,
                 st.session_state["hybrid_config"],

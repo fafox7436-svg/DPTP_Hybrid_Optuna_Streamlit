@@ -175,3 +175,86 @@ def get_active_feature_columns(config: HybridConfig, available_cols: list[str]) 
             if c in available_cols and c not in cols:
                 cols.append(c)
     return cols
+
+
+def simulate_weather_scenarios(
+    model: object,
+    base_target_feat: pd.DataFrame,
+    hist_cutoff: pd.DataFrame,
+    target_month: int,
+    n_sim: int = 100,
+    seed: int = 42,
+) -> tuple[pd.DataFrame, dict[str, float]]:
+    """Mô phỏng bất định thời tiết bằng kịch bản ±1σ/±2σ và nhiễu Gaussian (theo Li et al., 2025 – Mục 3.1.2).
+
+    Trả về:
+        - scenarios_df: Bảng 4 kịch bản vận hành (Mát hơn -1σ, Cơ sở, Nóng cực đoan +1σ, Nóng đặc biệt +2σ).
+        - mc_summary: Thống kê Monte Carlo Gaussian (P10, P50, P90, Min, Max, sigma_temp, sigma_humid).
+    """
+    same_m = hist_cutoff[hist_cutoff[COL_MONTH] == int(target_month)]
+    if COL_TEMP in same_m.columns and same_m[COL_TEMP].dropna().shape[0] >= 2:
+        sigma_t = float(same_m[COL_TEMP].dropna().std(ddof=1))
+    else:
+        sigma_t = 0.8
+    sigma_t = float(np.clip(sigma_t, 0.3, 3.0))
+
+    if COL_HUMID in same_m.columns and same_m[COL_HUMID].dropna().shape[0] >= 2:
+        sigma_h = float(same_m[COL_HUMID].dropna().std(ddof=1))
+    else:
+        sigma_h = 3.0
+    sigma_h = float(np.clip(sigma_h, 1.0, 10.0))
+
+    base_t = float(base_target_feat[COL_TEMP].iloc[0]) if COL_TEMP in base_target_feat.columns else 27.0
+    base_h = float(base_target_feat[COL_HUMID].iloc[0]) if COL_HUMID in base_target_feat.columns else 80.0
+    base_pred = float(model.predict_detailed(base_target_feat).y_pred[0])
+
+    # 4 kịch bản vận hành chuẩn hóa theo độ lệch chuẩn lịch sử cùng tháng
+    scenario_specs = [
+        ("Kịch bản Mát hơn (−1σ)", base_t - sigma_t, min(100.0, base_h + 0.5 * sigma_h)),
+        ("Kịch bản Cơ sở (Dự báo gốc)", base_t, base_h),
+        ("Kịch bản Nóng cực đoan (+1σ)", base_t + sigma_t, max(0.0, base_h - 0.5 * sigma_h)),
+        ("Kịch bản Nóng đặc biệt (+2σ)", base_t + 2.0 * sigma_t, max(0.0, base_h - sigma_h)),
+    ]
+    sc_rows = []
+    for label, t_val, h_val in scenario_specs:
+        f_df = base_target_feat.copy()
+        if COL_TEMP in f_df.columns:
+            f_df[COL_TEMP] = t_val
+        if COL_HUMID in f_df.columns:
+            f_df[COL_HUMID] = h_val
+        y_val = float(model.predict_detailed(f_df).y_pred[0])
+        diff_kwh = y_val - base_pred
+        diff_pct = (diff_kwh / base_pred * 100.0) if base_pred > 0 else 0.0
+        sc_rows.append(
+            {
+                "Kịch bản thời tiết": label,
+                "Nhiệt độ (°C)": round(t_val, 2),
+                "Độ ẩm (%)": round(h_val, 2),
+                "Dự báo (kWh)": round(y_val, 0),
+                "Dự báo (triệu kWh)": round(y_val / 1e6, 3),
+                "Chênh lệch vs Cơ sở (%)": round(diff_pct, 3),
+            }
+        )
+    scenarios_df = pd.DataFrame(sc_rows)
+
+    # Mô phỏng Monte Carlo nhiễu Gaussian (T ~ N(base_t, sigma_t^2), H ~ N(base_h, sigma_h^2))
+    rng = np.random.default_rng(seed)
+    mc_df = pd.concat([base_target_feat] * max(10, int(n_sim)), ignore_index=True)
+    if COL_TEMP in mc_df.columns:
+        mc_df[COL_TEMP] = rng.normal(loc=base_t, scale=sigma_t, size=len(mc_df))
+    if COL_HUMID in mc_df.columns:
+        mc_df[COL_HUMID] = np.clip(rng.normal(loc=base_h, scale=sigma_h, size=len(mc_df)), 0.0, 100.0)
+    mc_preds = np.asarray(model.predict_detailed(mc_df).y_pred, dtype=float)
+
+    mc_summary = {
+        "n_sim": int(len(mc_preds)),
+        "sigma_temp": round(sigma_t, 3),
+        "sigma_humid": round(sigma_h, 3),
+        "p10_kwh": float(np.percentile(mc_preds, 10)),
+        "p50_kwh": float(np.percentile(mc_preds, 50)),
+        "p90_kwh": float(np.percentile(mc_preds, 90)),
+        "min_kwh": float(np.min(mc_preds)),
+        "max_kwh": float(np.max(mc_preds)),
+        "base_kwh": base_pred,
+    }
+    return scenarios_df, mc_summary

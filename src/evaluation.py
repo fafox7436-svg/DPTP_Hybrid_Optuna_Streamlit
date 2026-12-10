@@ -111,3 +111,97 @@ def compute_monthly_errors(detail_df: pd.DataFrame) -> pd.DataFrame:
     out["Sai số (%)"] = np.where(actual != 0, (pred - actual) / actual * 100.0, np.nan)
     out["APE (%)"] = np.where(actual != 0, (pred - actual).abs() / actual.abs() * 100.0, np.nan)
     return out
+
+
+PEAK_METRIC_DEFINITIONS: list[dict[str, str]] = [
+    {
+        "Chỉ số đỉnh": "Peak MAPE – PMAPE (%)",
+        "Công thức": "|L_thực_đỉnh − L_dự_báo_đỉnh| / L_thực_đỉnh × 100%",
+        "Ý nghĩa": "Sai số phần trăm tại tháng có sản lượng cực đại (theo Li et al., 2025 – Energy & Buildings).",
+    },
+    {
+        "Chỉ số đỉnh": "Sai lệch đỉnh (kWh)",
+        "Công thức": "L_dự_báo_đỉnh − L_thực_đỉnh",
+        "Ý nghĩa": "Dấu âm cho biết mô hình dự báo thấp hơn thực tế ở tháng cao điểm (under-prediction).",
+    },
+    {
+        "Chỉ số đỉnh": "Độ lệch tháng đỉnh (tháng)",
+        "Công thức": "|m_đỉnh_thực − m_đỉnh_dự_báo| (tương đương PTE theo tháng)",
+        "Ý nghĩa": "0 = dự báo đúng chính xác tháng đạt phụ tải cực đại trong giai đoạn đánh giá.",
+    },
+    {
+        "Chỉ số đỉnh": "Mùa nóng MAPE (%)",
+        "Công thức": "Trung bình APE (%) trên các tháng mùa nóng (Tháng 3, 4, 5)",
+        "Ý nghĩa": "Đánh giá riêng độ chính xác trong giai đoạn nắng nóng cao điểm của tỉnh Tây Ninh.",
+    },
+]
+
+
+def compute_peak_metrics(detail_df: pd.DataFrame) -> dict[str, object]:
+    """Tính nhóm chỉ số đánh giá phụ tải đỉnh (PMAPE, PTE theo tháng, Mùa nóng MAPE) theo Li et al. (2025)."""
+    if detail_df is None or detail_df.empty:
+        return {
+            "Tháng đỉnh thực tế": "—",
+            "Đỉnh thực tế (kWh)": np.nan,
+            "Tháng đỉnh dự báo": "—",
+            "Đỉnh dự báo (kWh)": np.nan,
+            "Peak MAPE (%)": np.nan,
+            "Sai lệch đỉnh (kWh)": np.nan,
+            "Độ lệch tháng đỉnh (tháng)": np.nan,
+            "Mùa nóng MAPE (%)": np.nan,
+        }
+
+    df = detail_df.copy()
+    actual = pd.to_numeric(df["Thực tế (kWh)"], errors="coerce")
+    pred = pd.to_numeric(df["Dự báo (kWh)"], errors="coerce")
+    valid = actual.notna() & pred.notna()
+    df = df.loc[valid].reset_index(drop=True)
+    if df.empty:
+        return {
+            "Tháng đỉnh thực tế": "—",
+            "Đỉnh thực tế (kWh)": np.nan,
+            "Tháng đỉnh dự báo": "—",
+            "Đỉnh dự báo (kWh)": np.nan,
+            "Peak MAPE (%)": np.nan,
+            "Sai lệch đỉnh (kWh)": np.nan,
+            "Độ lệch tháng đỉnh (tháng)": np.nan,
+            "Mùa nóng MAPE (%)": np.nan,
+        }
+
+    act_vals = df["Thực tế (kWh)"].astype(float)
+    pred_vals = df["Dự báo (kWh)"].astype(float)
+    idx_a = int(act_vals.idxmax())
+    idx_p = int(pred_vals.idxmax())
+
+    l_a = float(act_vals.iloc[idx_a])
+    l_p = float(pred_vals.iloc[idx_p])
+    # Sai số độ lớn đỉnh (PMAPE theo Bảng 5, Li et al. 2025): |L_a - L_p| / L_a * 100
+    pmape = float(abs(l_a - l_p) / abs(l_a) * 100.0) if l_a != 0 else np.nan
+    peak_diff = float(l_p - l_a)
+
+    period_col = "Kỳ dự báo" if "Kỳ dự báo" in df.columns else None
+    p_a_str = str(df.loc[idx_a, period_col]) if period_col else str(idx_a)
+    p_p_str = str(df.loc[idx_p, period_col]) if period_col else str(idx_p)
+
+    pte_months = abs(idx_a - idx_p)
+    hot_mape = np.nan
+    if period_col:
+        try:
+            periods = pd.PeriodIndex(df[period_col].astype(str), freq="M")
+            pte_months = int(abs((periods[idx_a].year * 12 + periods[idx_a].month) - (periods[idx_p].year * 12 + periods[idx_p].month)))
+            hot_mask = periods.month.isin([3, 4, 5]) & (act_vals != 0)
+            if hot_mask.any():
+                hot_mape = float((pred_vals[hot_mask] - act_vals[hot_mask]).abs().div(act_vals[hot_mask].abs()).mean() * 100.0)
+        except Exception:
+            pass
+
+    return {
+        "Tháng đỉnh thực tế": p_a_str,
+        "Đỉnh thực tế (kWh)": l_a,
+        "Tháng đỉnh dự báo": p_p_str,
+        "Đỉnh dự báo (kWh)": l_p,
+        "Peak MAPE (%)": pmape,
+        "Sai lệch đỉnh (kWh)": peak_diff,
+        "Độ lệch tháng đỉnh (tháng)": int(pte_months),
+        "Mùa nóng MAPE (%)": hot_mape,
+    }

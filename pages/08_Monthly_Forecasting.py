@@ -23,6 +23,7 @@ from src.feature_engineering import (
     add_safe_lag_features,
     issue_date_for,
     resolve_weather_for_target,
+    simulate_weather_scenarios,
 )
 from src.hybrid_model import HybridLRXGBModel
 from src.model_manager import load_trained_bundle
@@ -203,6 +204,43 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
     )
     st.session_state["latest_forecast_table"] = result_table
     st.dataframe(result_table, use_container_width=True, hide_index=True)
+
+    # Phân tích độ nhạy & kịch bản bất định thời tiết (theo Li et al., 2025 – Mục 3.1.2)
+    st.subheader("Phân tích độ nhạy & Kịch bản bất định thời tiết (Gaussian Scenarios)")
+    scenarios_df, mc_summary = simulate_weather_scenarios(
+        model=model,
+        base_target_feat=target_feat,
+        hist_cutoff=hist_cutoff,
+        target_month=target_month,
+        n_sim=100,
+        seed=42,
+    )
+    st.caption(
+        f"Mô phỏng 100 kịch bản nhiễu Gaussian quanh thời tiết dự báo "
+        f"(σ_Nhiệt độ = ±{mc_summary['sigma_temp']:.2f} °C, σ_Độ ẩm = ±{mc_summary['sigma_humid']:.2f}% từ lịch sử tháng {target_month:02d})."
+    )
+    sc1, sc2, sc3 = st.columns(3)
+    sc1.metric("Kịch bản thận trọng (P10)", fmt_mkwh(mc_summary["p10_kwh"]))
+    sc2.metric("Trung vị mô phỏng (P50)", fmt_mkwh(mc_summary["p50_kwh"]))
+    sc3.metric("Kịch bản cao điểm (P90)", fmt_mkwh(mc_summary["p90_kwh"]))
+    st.dataframe(scenarios_df, use_container_width=True, hide_index=True)
+
+    fig_sc = go.Figure(
+        go.Bar(
+            x=scenarios_df["Kịch bản thời tiết"],
+            y=scenarios_df["Dự báo (triệu kWh)"],
+            text=[f"{v:,.2f} tr.kWh ({d:+.2f}%)" for v, d in zip(scenarios_df["Dự báo (triệu kWh)"], scenarios_df["Chênh lệch vs Cơ sở (%)"])],
+            textposition="outside",
+            marker_color=["#2E86AB", "#1B365D", "#E67E22", "#C0392B"],
+        )
+    )
+    fig_sc.update_layout(
+        template="plotly_white",
+        height=340,
+        title="Biên độ sản lượng dự báo theo kịch bản biến động thời tiết",
+        yaxis_title="Triệu kWh",
+    )
+    st.plotly_chart(fig_sc, use_container_width=True)
     st.download_button(
         f"📥 Xuất kết quả dự báo tháng {target_period.strftime('%m_%Y')} (.xlsx)",
         data=export_single_table_excel(result_table, sheet_name="Du_bao_thang_toi"),
