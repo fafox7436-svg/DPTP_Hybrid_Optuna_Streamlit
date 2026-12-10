@@ -438,3 +438,109 @@ def run_ablation_study(
         base_wape = df_res.iloc[0]["WAPE (%)"]
         df_res["Chênh lệch WAPE vs Full (%)"] = df_res["WAPE (%)"] - base_wape
     return df_res
+
+
+def run_t1_revision_comparison(
+    prepared_history: pd.DataFrame,
+    target_period: pd.Period,
+    target_raw_df: pd.DataFrame,
+    config: HybridConfig,
+    snapshots: pd.DataFrame | None = None,
+    k_dict: dict[str, float] | None = None,
+    target_col: str = COL_ENERGY,
+) -> dict[str, Any]:
+    """Đối chiếu bản dự báo chuẩn ngày 14 (chốt t-2) với bản cập nhật đầu tháng (đã chốt t-1) và kiểm chứng sai số tháng t-1.
+
+    Lưu ý chống rò rỉ:
+    - Bản chuẩn ngày 14 CHỈ huấn luyện trên dữ liệu <= t-2.
+    - Bản cập nhật đầu tháng mở rộng huấn luyện đến <= t-1 (chỉ dùng cho rà soát điều hành, tách biệt khỏi kiểm định ngày 14).
+    - Kiểm chứng tháng t-1 dùng đúng mô hình ngày 14 (huấn luyện <= t-3) đối chiếu với thực tế vừa chốt của t-1.
+    """
+    t_minus_2 = target_period - 2
+    t_minus_1 = target_period - 1
+
+    if t_minus_1 not in prepared_history.index:
+        raise ValueError(f"Chưa có số liệu thực tế chốt của tháng {t_minus_1} trong dữ liệu lịch sử.")
+
+    hist_t2 = prepared_history.loc[prepared_history.index <= t_minus_2].copy()
+    hist_t1 = prepared_history.loc[prepared_history.index <= t_minus_1].copy()
+    if len(hist_t2) < 12:
+        raise ValueError(f"Cần tối thiểu 12 tháng số chốt đến {t_minus_2} để chạy đối chiếu.")
+
+    # 1. Dự báo chuẩn ngày 14 (chốt t-2)
+    feat_t2_target = add_calendar_and_season_features(target_raw_df, k_dict=k_dict)
+    feat_t2_target.index = pd.PeriodIndex([target_period], freq="M")
+    feat_t2_target = add_safe_lag_features(feat_t2_target, hist_t2, snapshots=snapshots, target_col=target_col)
+    train_t2 = add_safe_lag_features(hist_t2, hist_t2, snapshots=snapshots, target_col=target_col)
+    model_t2 = HybridLRXGBModel(config).fit(train_t2)
+    det_t2 = model_t2.predict_detailed(feat_t2_target)
+    y_t2 = float(det_t2.y_pred[0])
+
+    # 2. Dự báo cập nhật đầu tháng (đã chốt t-1)
+    feat_t1_target = add_calendar_and_season_features(target_raw_df, k_dict=k_dict)
+    feat_t1_target.index = pd.PeriodIndex([target_period], freq="M")
+    feat_t1_target = add_safe_lag_features(feat_t1_target, hist_t1, snapshots=snapshots, target_col=target_col)
+    train_t1 = add_safe_lag_features(hist_t1, hist_t1, snapshots=snapshots, target_col=target_col)
+    model_t1 = HybridLRXGBModel(config).fit(train_t1)
+    det_t1 = model_t1.predict_detailed(feat_t1_target)
+    y_t1 = float(det_t1.y_pred[0])
+
+    diff_kwh = y_t1 - y_t2
+    diff_pct = (diff_kwh / y_t2 * 100.0) if y_t2 > 0 else 0.0
+
+    # 3. Kiểm chứng sai số thực tế tháng t-1 vừa chốt (dùng mốc ngày 14 của tháng t-1, tức huấn luyện <= t-3)
+    t1_check: dict[str, Any] | None = None
+    hist_t3 = prepared_history.loc[prepared_history.index <= (target_period - 3)]
+    if len(hist_t3) >= 12:
+        row_t1, _, _, _ = forecast_single_fold(
+            prepared_history,
+            t_minus_1,
+            config,
+            snapshots=snapshots,
+            target_col=target_col,
+        )
+        act_t1 = float(row_t1["Thực tế (kWh)"])
+        pred_t1 = float(row_t1["Dự báo (kWh)"])
+        err_t1_kwh = pred_t1 - act_t1
+        err_t1_pct = (err_t1_kwh / act_t1 * 100.0) if act_t1 != 0 else np.nan
+        t1_check = {
+            "period": str(t_minus_1),
+            "actual_kwh": act_t1,
+            "pred_day14_kwh": pred_t1,
+            "error_kwh": err_t1_kwh,
+            "error_pct": err_t1_pct,
+        }
+
+    comp_df = pd.DataFrame(
+        [
+            {
+                "Chế độ dự báo": f"Chuẩn ngày 14 (chốt đến {t_minus_2})",
+                "Số tháng huấn luyện": len(train_t2),
+                "Xu hướng z_trend": round(float(det_t2.trend_pred[0]), 6),
+                "Phần dư XGBoost": round(float(det_t2.residual_pred[0]), 6),
+                "Dự báo (kWh)": round(y_t2, 0),
+                "Dự báo (triệu kWh)": round(y_t2 / 1e6, 3),
+            },
+            {
+                "Chế độ dự báo": f"Cập nhật đầu tháng (đã chốt {t_minus_1})",
+                "Số tháng huấn luyện": len(train_t1),
+                "Xu hướng z_trend": round(float(det_t1.trend_pred[0]), 6),
+                "Phần dư XGBoost": round(float(det_t1.residual_pred[0]), 6),
+                "Dự báo (kWh)": round(y_t1, 0),
+                "Dự báo (triệu kWh)": round(y_t1 / 1e6, 3),
+            },
+        ]
+    )
+
+    return {
+        "model_t1": model_t1,
+        "detail_t1": det_t1,
+        "feat_t1": feat_t1_target,
+        "y_t2_kwh": y_t2,
+        "y_t1_kwh": y_t1,
+        "diff_kwh": diff_kwh,
+        "diff_pct": diff_pct,
+        "comparison_df": comp_df,
+        "t1_check": t1_check,
+        "train_t1_months": len(train_t1),
+    }

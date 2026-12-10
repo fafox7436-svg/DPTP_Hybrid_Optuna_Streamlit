@@ -322,3 +322,38 @@ def test_9_li2025_baselines_peak_metrics_and_weather_scenarios():
     assert len(sc_df) == 4
     assert mc["p10_kwh"] <= mc["p50_kwh"] <= mc["p90_kwh"]
     assert mc["min_kwh"] <= mc["p10_kwh"] and mc["p90_kwh"] <= mc["max_kwh"]
+
+
+def test_10_t1_revision_mode_and_verification():
+    """Kiểm tra chế độ cập nhật đầu tháng (đã chốt t-1) đối chiếu với bản chuẩn ngày 14 (t-2) và kiểm chứng tháng t-1."""
+    from src.backtesting import run_t1_revision_comparison
+
+    raw = _make_synthetic_60m(seed=77)
+    prep = prepare_indexed_history(raw, k_dict=DEFAULT_K)
+    # Giả lập đã có số chốt đến tháng 59 (index -2), dự báo tháng 60 (index -1)
+    hist_with_t1 = prep.iloc[:-1].copy()
+    target_period = prep.index[-1]
+    target_row = pd.DataFrame(
+        [
+            {
+                COL_YEAR: target_period.year,
+                COL_MONTH: target_period.month,
+                COL_TEMP: float(prep.loc[target_period, COL_TEMP]),
+                "Độ ẩm": float(prep.loc[target_period, "Độ ẩm"]),
+                "Lượng mưa": float(prep.loc[target_period, "Lượng mưa"]),
+                "Số ngày cắt điện": 0,
+            }
+        ]
+    )
+    res = run_t1_revision_comparison(
+        prepared_history=hist_with_t1,
+        target_period=target_period,
+        target_raw_df=target_row,
+        config=HybridConfig(),
+        k_dict=DEFAULT_K,
+    )
+    assert res["y_t2_kwh"] > 0 and res["y_t1_kwh"] > 0
+    assert len(res["comparison_df"]) == 2
+    assert res["t1_check"] is not None
+    assert res["t1_check"]["period"] == str(target_period - 1)
+    assert np.isfinite(res["t1_check"]["error_pct"])

@@ -13,7 +13,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.backtesting import prepare_indexed_history
+from src.backtesting import prepare_indexed_history, run_t1_revision_comparison
 from src.config import COL_ENERGY, COL_EQ_DAYS, COL_HUMID, COL_MONTH, COL_RAIN, COL_TEMP, COL_YEAR, HybridConfig
 from src.data_loader import clean_electricity_df, read_excel_sheet
 from src.equivalent_days import build_month_calendar, summarize_month_calendar
@@ -55,13 +55,55 @@ target_year = int(c1.number_input("Năm dự báo", 2023, 2035, int(default_targ
 target_month = int(c2.number_input("Tháng dự báo", 1, 12, int(default_target.month)))
 target_period = pd.Period(year=target_year, month=target_month, freq="M")
 issue_dt = issue_date_for(target_period)
-cutoff_period = target_period - 2
 
-st.info(
-    f"**Kỳ dự báo:** Tháng **{target_period.strftime('%m/%Y')}** | "
-    f"**Ngày phát hành giả định:** `{issue_dt.strftime('%d/%m/%Y')}` | "
-    f"**Số chốt mới nhất được phép dùng (t−2):** `{cutoff_period.strftime('%m/%Y')}`"
+# Nếu người dùng upload file kỳ cập nhật có sẵn số liệu thực tế chốt của tháng t-1 chưa có trong prep, tự động bổ sung vào bản sao tạm để rà soát
+t_minus_1 = target_period - 1
+if fcst_file_df is not None and t_minus_1 not in prep.index and COL_ENERGY in fcst_file_df.columns:
+    m_t1 = fcst_file_df[
+        (fcst_file_df[COL_YEAR] == t_minus_1.year)
+        & (fcst_file_df[COL_MONTH] == t_minus_1.month)
+        & fcst_file_df[COL_ENERGY].notna()
+        & (pd.to_numeric(fcst_file_df[COL_ENERGY], errors="coerce") > 0)
+    ]
+    if not m_t1.empty:
+        merged_tmp = pd.concat([df, m_t1.iloc[[0]]], ignore_index=True).drop_duplicates(subset=[COL_YEAR, COL_MONTH], keep="last")
+        prep = prepare_indexed_history(merged_tmp, k_dict=st.session_state["k_dict"])
+        st.info(f"Đã phát hiện số liệu thực tế chốt của tháng **{t_minus_1.strftime('%m/%Y')}** trong file upload và bổ sung tạm để hỗ trợ chế độ cập nhật t−1.")
+
+has_t1_closed = t_minus_1 in prep.index
+forecast_mode = st.radio(
+    "Chế độ phát hành & chốt dữ liệu",
+    [
+        "Chế độ chuẩn – Phát hành ngày 14 (chốt đến t−2)",
+        "Chế độ cập nhật đầu tháng – Đã chốt tháng t−1 (rà soát điều hành)",
+    ],
+    index=0,
+    horizontal=False,
+    help="Chế độ chuẩn (t−2) tuân thủ nghiêm ngặt mốc phát hành ngày 14 trong đồ án. Chế độ cập nhật (t−1) dùng để rà soát lại dự báo khi sang đầu tháng và đã có số liệu chốt đầy đủ của tháng liền trước.",
 )
+is_t1_mode = forecast_mode.startswith("Chế độ cập nhật")
+
+if is_t1_mode and not has_t1_closed:
+    st.warning(
+        f"Chưa có số liệu chốt của tháng **{t_minus_1.strftime('%m/%Y')}** trong dữ liệu. "
+        f"Vui lòng bổ sung tháng `{t_minus_1.strftime('%m/%Y')}` tại Trang 02 (hoặc upload file ở trên), hệ thống tạm thời sử dụng chế độ chuẩn ngày 14 (chốt đến `{(target_period - 2).strftime('%m/%Y')}`)."
+    )
+    is_t1_mode = False
+
+cutoff_period = t_minus_1 if is_t1_mode else (target_period - 2)
+
+if is_t1_mode:
+    st.warning(
+        f"**Chế độ cập nhật điều hành (đã chốt t−1):** Dự báo tháng **{target_period.strftime('%m/%Y')}** | "
+        f"**Mốc số chốt sử dụng (t−1):** `{cutoff_period.strftime('%m/%Y')}` | "
+        f"*(Lưu ý: Dùng để rà soát và đối chiếu với bản phát hành ngày 14, không gộp vào bảng kiểm định Walk-forward mốc ngày 14)*"
+    )
+else:
+    st.info(
+        f"**Kỳ dự báo:** Tháng **{target_period.strftime('%m/%Y')}** | "
+        f"**Ngày phát hành giả định:** `{issue_dt.strftime('%d/%m/%Y')}` | "
+        f"**Số chốt mới nhất được phép dùng (t−2):** `{cutoff_period.strftime('%m/%Y')}`"
+    )
 
 st.subheader("Bước 3, 4 & 5: Xác nhận dữ liệu có sẵn tại ngày 14 & Ngày tương đương")
 # Lấy gợi ý thời tiết từ file dự báo (nếu có) hoặc trung bình cùng tháng lịch sử
@@ -74,7 +116,7 @@ same_m = hist_cutoff[hist_cutoff[COL_MONTH] == target_month]
 def_temp = float(same_m[COL_TEMP].mean()) if (COL_TEMP in hist_cutoff.columns and not same_m.empty) else 27.0
 def_humid = float(same_m[COL_HUMID].mean()) if (COL_HUMID in hist_cutoff.columns and not same_m.empty) else 80.0
 def_rain = float(same_m[COL_RAIN].mean()) if (COL_RAIN in hist_cutoff.columns and not same_m.empty) else 0.2
-weather_note = "Trung bình cùng tháng lịch sử (≤ t−2)"
+weather_note = f"Trung bình cùng tháng lịch sử (≤ {cutoff_period.strftime('%m/%Y')})"
 
 if fcst_file_df is not None:
     match = fcst_file_df[(fcst_file_df[COL_YEAR] == target_year) & (fcst_file_df[COL_MONTH] == target_month)]
@@ -123,31 +165,47 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
             }
         ]
     )
-    target_feat = add_calendar_and_season_features(target_df, k_dict=st.session_state["k_dict"])
-    target_feat.index = pd.PeriodIndex([target_period], freq="M")
-    target_feat = add_safe_lag_features(target_feat, hist_cutoff, snapshots=st.session_state.get("snapshots_df"))
+    t1_rev = None
+    if is_t1_mode:
+        t1_rev = run_t1_revision_comparison(
+            prepared_history=prep,
+            target_period=target_period,
+            target_raw_df=target_df,
+            config=st.session_state["hybrid_config"],
+            snapshots=st.session_state.get("snapshots_df"),
+            k_dict=st.session_state["k_dict"],
+        )
+        model = t1_rev["model_t1"]
+        target_feat = t1_rev["feat_t1"]
+        detail = t1_rev["detail_t1"]
+        model_source = f"Cập nhật đầu tháng – Huấn luyện trực tiếp đến {cutoff_period} ({t1_rev['train_t1_months']} tháng)"
+    else:
+        target_feat = add_calendar_and_season_features(target_df, k_dict=st.session_state["k_dict"])
+        target_feat.index = pd.PeriodIndex([target_period], freq="M")
+        target_feat = add_safe_lag_features(target_feat, hist_cutoff, snapshots=st.session_state.get("snapshots_df"))
 
-    model = None
-    model_source = ""
-    if use_saved_model:
-        saved_m, _, _, saved_meta = load_trained_bundle(store=store)
-        if saved_m is not None:
-            saved_last = str((saved_meta or {}).get("last_closed_period", "")).strip()
-            if saved_last and pd.Period(saved_last, freq="M") > cutoff_period:
-                st.warning(
-                    f"Chống rò rỉ ngày 14: Mô hình đã lưu (`model.joblib`) được huấn luyện đến tháng `{saved_last}` "
-                    f"(mới hơn mốc chốt hợp lệ `{cutoff_period}`). Hệ thống tự động huấn luyện lại đúng đến `{cutoff_period}`."
-                )
-            else:
-                model = saved_m
-                model_source = f"Mô hình đã lưu bền vững (model.joblib, chốt đến {saved_last or cutoff_period})"
+        model = None
+        model_source = ""
+        if use_saved_model:
+            saved_m, _, _, saved_meta = load_trained_bundle(store=store)
+            if saved_m is not None:
+                saved_last = str((saved_meta or {}).get("last_closed_period", "")).strip()
+                if saved_last and pd.Period(saved_last, freq="M") > cutoff_period:
+                    st.warning(
+                        f"Chống rò rỉ ngày 14: Mô hình đã lưu (`model.joblib`) được huấn luyện đến tháng `{saved_last}` "
+                        f"(mới hơn mốc chốt hợp lệ `{cutoff_period}`). Hệ thống tự động huấn luyện lại đúng đến `{cutoff_period}`."
+                    )
+                else:
+                    model = saved_m
+                    model_source = f"Mô hình đã lưu bền vững (model.joblib, chốt đến {saved_last or cutoff_period})"
 
-    if model is None:
-        train_feat = add_safe_lag_features(hist_cutoff, hist_cutoff, snapshots=st.session_state.get("snapshots_df"))
-        model = HybridLRXGBModel(st.session_state["hybrid_config"]).fit(train_feat)
-        model_source = f"Huấn luyện trực tiếp từ số chốt đến {cutoff_period} ({len(train_feat)} tháng)"
+        if model is None:
+            train_feat = add_safe_lag_features(hist_cutoff, hist_cutoff, snapshots=st.session_state.get("snapshots_df"))
+            model = HybridLRXGBModel(st.session_state["hybrid_config"]).fit(train_feat)
+            model_source = f"Huấn luyện trực tiếp từ số chốt đến {cutoff_period} ({len(train_feat)} tháng)"
 
-    detail = model.predict_detailed(target_feat)
+        detail = model.predict_detailed(target_feat)
+
     y_hat = float(detail.y_pred[0])
     d_val = float(detail.scale_days[0])
     trend_val = float(detail.trend_pred[0])
@@ -161,6 +219,25 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
     rc4.metric("Ngày tương đương D_t", f"{d_val:.3f} ngày")
 
     st.caption(f"Nguồn mô hình: {model_source} | Xu hướng z_trend = {trend_val:.5f} | Phần dư XGBoost ê_t = {resid_val:+.5f}")
+
+    if t1_rev is not None:
+        st.subheader(f"Đối chiếu bản ngày 14 (chốt {target_period - 2}) vs. bản cập nhật (đã chốt {target_period - 1})")
+        dc1, dc2, dc3 = st.columns(3)
+        dc1.metric(f"Bản chuẩn ngày 14 (đến {target_period - 2})", fmt_mkwh(t1_rev["y_t2_kwh"]))
+        dc2.metric(
+            f"Bản cập nhật (đến {target_period - 1})",
+            fmt_mkwh(t1_rev["y_t1_kwh"]),
+            delta=f"{t1_rev['diff_kwh'] / 1e6:+.2f} tr.kWh ({t1_rev['diff_pct']:+.2f}%)",
+        )
+        if t1_rev["t1_check"] is not None:
+            chk = t1_rev["t1_check"]
+            dc3.metric(
+                f"Kiểm chứng tháng {chk['period']} vừa chốt",
+                fmt_mkwh(chk["actual_kwh"]),
+                delta=f"Sai số dự báo ngày 14: {chk['error_pct']:+.2f}%",
+                delta_color="inverse",
+            )
+        st.dataframe(t1_rev["comparison_df"], use_container_width=True, hide_index=True)
 
     # Biểu đồ 12 tháng gần nhất + điểm dự báo
     recent = hist_cutoff.tail(12)
@@ -181,6 +258,14 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
         textposition="top center",
         marker=dict(color="#008080", size=14, symbol="diamond"),
     )
+    if t1_rev is not None:
+        fig.add_scatter(
+            x=[str(target_period)],
+            y=[t1_rev["y_t2_kwh"] / 1e6],
+            mode="markers",
+            name=f"Bản ngày 14 (chốt {target_period - 2})",
+            marker=dict(color="#E67E22", size=11, symbol="circle-open", line=dict(width=2.5)),
+        )
     fig.update_layout(template="plotly_white", height=380, title="Đối chiếu 12 tháng chốt gần nhất và điểm dự báo", yaxis_title="Triệu kWh")
     st.plotly_chart(fig, use_container_width=True)
 
@@ -189,7 +274,8 @@ if st.button("🚀 Chạy dự báo 1 tháng tiếp theo", type="primary", disab
             {
                 "Kỳ dự báo": str(target_period),
                 "Ngày phát hành": issue_dt.date().isoformat(),
-                "Tháng chốt cuối (t-2)": str(cutoff_period),
+                "Chế độ dự báo": "Cập nhật đầu tháng (t-1)" if is_t1_mode else "Chuẩn ngày 14 (t-2)",
+                "Tháng chốt cuối": str(cutoff_period),
                 "Ngày tương đương D_t": round(d_val, 4),
                 "Nhiệt độ (°C)": in_temp,
                 "Độ ẩm (%)": in_humid,
